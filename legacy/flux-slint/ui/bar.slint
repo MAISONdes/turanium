@@ -1,0 +1,577 @@
+// Flux komut çubuğu.
+
+export struct Item {
+    kind: string,      // "app" | "calc" | "web"
+    title: string,
+    subtitle: string,
+    id: string,
+}
+
+export struct HwInfo {
+    cpu-visible: bool,
+    cpu-value: string,
+    cpu-ratio: float,      // 0..1; bilinmiyorsa -1
+
+    ram-visible: bool,
+    ram-value: string,
+    ram-ratio: float,      // 0..1; bilinmiyorsa -1
+
+    gpu-visible: bool,
+    gpu-value: string,
+    gpu-extra: string,     // sıcaklık ve VRAM; yoksa ""
+    gpu-ratio: float,      // 0..1; bilinmiyorsa -1
+
+    net-visible: bool,
+    net-value: string,
+
+    disk-visible: bool,
+    disk-value: string,
+    disk-ratio: float,     // 0..1; bilinmiyorsa -1
+
+    battery-visible: bool,
+    battery-value: string,
+    battery-ratio: float,  // 0..1; bilinmiyorsa -1
+}
+
+// Renkler Windows uygulama temasını izler; `dark` Rust'tan her açılışta ayarlanır.
+export global Theme {
+    in-out property <bool> dark: true;
+    out property <color> bg: dark ? #1c1c20 : #f7f7f9;
+    out property <color> border: dark ? #ffffff14 : #0000001a;
+    out property <color> text: dark ? #f2f2f4 : #1b1b1f;
+    out property <color> muted: dark ? #9a9aa3 : #6b6b73;
+    out property <color> accent: dark ? #7c9cff : #3d5afe;
+    out property <color> selected: dark ? #7c9cff29 : #3d5afe24;
+    // Simge rozeti ve kapak zemini
+    out property <color> chip: dark ? #ffffff12 : #0000000d;
+    // İlerleme çubuğunun yolu
+    out property <color> track: dark ? #ffffff1f : #0000001f;
+    // Düğmenin üstüne gelince
+    out property <color> hover: dark ? #ffffff1a : #00000012;
+    out property <color> accent-hover: dark ? #8daaff : #5c74ff;
+    // Vurgu renginin üstündeki simge
+    out property <color> on-accent: dark ? #101014 : #ffffff;
+}
+
+component Row inherits Rectangle {
+    in property <Item> item;
+    in property <bool> active;
+    callback hovered();
+    callback clicked();
+
+    height: 48px;
+    border-radius: 9px;
+    background: active ? Theme.selected : transparent;
+
+    touch := TouchArea {
+        clicked => { root.clicked(); }
+        moved => { if (!root.active) { root.hovered(); } }
+    }
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 12px;
+        alignment: start;
+
+        Rectangle {
+            width: 28px;
+            height: 28px;
+            y: (parent.height - self.height) / 2;
+            border-radius: 7px;
+            background: Theme.chip;
+            Text {
+                text: item.kind == "calc" ? "=" : item.kind == "web" ? "↗" : "›";
+                color: root.active ? Theme.accent : Theme.muted;
+                font-size: 14px;
+                font-weight: 600;
+            }
+        }
+
+        VerticalLayout {
+            alignment: center;
+            Text {
+                text: item.title;
+                color: Theme.text;
+                font-size: 14.5px;
+                overflow: elide;
+            }
+            Text {
+                text: item.subtitle;
+                color: Theme.muted;
+                font-size: 12px;
+            }
+        }
+    }
+}
+
+// Segoe Fluent Icons simgesiyle yuvarlak düğme.
+component IconButton inherits Rectangle {
+    in property <string> glyph;
+    in property <length> size: 15px;
+    in property <bool> primary: false;
+    callback clicked();
+
+    width: 32px;
+    height: 32px;
+    border-radius: 16px;
+    background: primary ? (touch.has-hover ? Theme.accent-hover : Theme.accent)
+                        : (touch.has-hover ? Theme.hover : transparent);
+
+    touch := TouchArea {
+        clicked => { root.clicked(); }
+    }
+    Text {
+        text: root.glyph;
+        font-family: "Segoe Fluent Icons";
+        font-size: root.size;
+        color: root.primary ? Theme.on-accent : Theme.text;
+    }
+}
+
+export struct MediaInfo {
+    visible: bool,
+    title: string,
+    artist: string,
+    app: string,
+    playing: bool,
+    cover: image,
+    has-cover: bool,
+    progress: float,   // 0..1; bilinmiyorsa -1
+    time: string,      // "1:23 / 3:45"
+}
+
+// Yan panelin üstündeki medya kutusu.
+component MediaCard inherits Rectangle {
+    in property <MediaInfo> info;
+    callback previous();
+    callback toggle();
+    callback next();
+
+    VerticalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        padding-top: 12px;
+        padding-bottom: 10px;
+        spacing: 8px;
+
+        Text {
+            text: "MEDYA";
+            color: Theme.muted;
+            font-size: 10.5px;
+            font-weight: 600;
+            letter-spacing: 0.6px;
+        }
+
+        if info.visible: HorizontalLayout {
+            spacing: 10px;
+
+            // Kapak
+            Rectangle {
+                width: 44px;
+                height: 44px;
+                border-radius: 7px;
+                clip: true;
+                background: Theme.chip;
+                horizontal-stretch: 0;
+                if info.has-cover: Image {
+                    source: info.cover;
+                    width: 100%;
+                    height: 100%;
+                    image-fit: cover;
+                }
+                if !info.has-cover: Text {
+                    text: "\u{E8D6}";   // müzik notası
+                    font-family: "Segoe Fluent Icons";
+                    font-size: 18px;
+                    color: Theme.muted;
+                }
+            }
+
+            VerticalLayout {
+                alignment: center;
+                spacing: 2px;
+                Text {
+                    text: info.title == "" ? "Başlıksız" : info.title;
+                    color: Theme.text;
+                    font-size: 13.5px;
+                    font-weight: 600;
+                    overflow: elide;
+                }
+                Text {
+                    text: info.artist == "" ? info.app : info.app == "" ? info.artist : info.artist + " · " + info.app;
+                    color: Theme.muted;
+                    font-size: 11.5px;
+                    overflow: elide;
+                }
+            }
+        }
+
+        if info.visible && info.progress >= 0: HorizontalLayout {
+            spacing: 8px;
+            Rectangle {
+                height: 3px;
+                y: (parent.height - self.height) / 2;
+                border-radius: 1.5px;
+                background: Theme.track;
+                Rectangle {
+                    x: 0;
+                    width: parent.width * Math.max(0.0, Math.min(1.0, info.progress));
+                    height: 100%;
+                    border-radius: 1.5px;
+                    background: Theme.accent;
+                }
+            }
+            Text {
+                text: info.time;
+                color: Theme.muted;
+                font-size: 10.5px;
+                horizontal-stretch: 0;
+            }
+        }
+
+        if info.visible: HorizontalLayout {
+            alignment: center;
+            spacing: 8px;
+            IconButton { glyph: "\u{E892}"; clicked => { root.previous(); } }
+            IconButton { glyph: info.playing ? "\u{E769}" : "\u{E768}"; primary: true; clicked => { root.toggle(); } }
+            IconButton { glyph: "\u{E893}"; clicked => { root.next(); } }
+        }
+
+        if !info.visible: Text {
+            text: "Şu an çalan yok";
+            color: Theme.muted;
+            font-size: 12.5px;
+        }
+
+        Text {
+            text: "Alt+P oynat · Alt+←/→ parça · Alt+↑/↓ ses";
+            color: Theme.muted;
+            font-size: 10px;
+            overflow: elide;
+        }
+    }
+}
+
+// Donanım izleyicisinde tek bir ölçüm satırı.
+component MetricRow inherits VerticalLayout {
+    in property <string> label;
+    in property <string> value;
+    in property <string> extra: "";
+    in property <float> ratio: -1;   // 0..1; negatifse çubuk gösterilmez
+
+    spacing: 3px;
+
+    HorizontalLayout {
+        spacing: 8px;
+        Text {
+            text: root.label;
+            color: Theme.muted;
+            font-size: 11.5px;
+            horizontal-stretch: 0;
+        }
+        Text {
+            text: root.value;
+            color: Theme.text;
+            font-size: 11.5px;
+            font-weight: 500;
+            horizontal-alignment: right;
+            overflow: elide;
+        }
+    }
+
+    if root.extra != "": Text {
+        text: root.extra;
+        color: Theme.muted;
+        font-size: 10.5px;
+        horizontal-alignment: right;
+        overflow: elide;
+    }
+
+    if root.ratio >= 0: Rectangle {
+        height: 3px;
+        border-radius: 1.5px;
+        background: Theme.track;
+        Rectangle {
+            x: 0;
+            width: parent.width * Math.max(0.0, Math.min(1.0, root.ratio));
+            height: 100%;
+            border-radius: 1.5px;
+            background: Theme.accent;
+        }
+    }
+}
+
+// Yan panelin altındaki donanım izleme kutusu.
+component SystemCard inherits Rectangle {
+    in property <HwInfo> hw;
+
+    VerticalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        padding-top: 10px;
+        padding-bottom: 12px;
+        spacing: 8px;
+
+        Text {
+            text: "SİSTEM";
+            color: Theme.muted;
+            font-size: 10.5px;
+            font-weight: 600;
+            letter-spacing: 0.6px;
+        }
+
+        if hw.cpu-visible: MetricRow {
+            label: "CPU";
+            value: hw.cpu-value;
+            ratio: hw.cpu-ratio;
+        }
+
+        if hw.ram-visible: MetricRow {
+            label: "RAM";
+            value: hw.ram-value;
+            ratio: hw.ram-ratio;
+        }
+
+        if hw.gpu-visible: MetricRow {
+            label: "GPU";
+            value: hw.gpu-value != "" ? hw.gpu-value : hw.gpu-extra;
+            extra: hw.gpu-value != "" ? hw.gpu-extra : "";
+            ratio: hw.gpu-ratio;
+        }
+
+        if hw.net-visible: MetricRow {
+            label: "Ağ";
+            value: hw.net-value;
+        }
+
+        if hw.disk-visible: MetricRow {
+            label: "Disk";
+            value: hw.disk-value;
+            ratio: hw.disk-ratio;
+        }
+
+        if hw.battery-visible: MetricRow {
+            label: "Pil";
+            value: hw.battery-value;
+            ratio: hw.battery-ratio;
+        }
+    }
+}
+
+export component Bar inherits Window {
+    in property <[Item]> items;
+    in-out property <int> selected: 0;
+    in property <string> usage-text;
+    in-out property <string> query: "";
+
+    in property <MediaInfo> media;
+    in property <HwInfo> hw;
+    in property <bool> clip-mode: false;
+    in property <string> placeholder: "Uygulama ara, hesapla ya da web'de ara…";
+    in property <string> hint: "↑↓ seç   Enter aç   Ctrl+Shift+Enter yönetici   Esc kapat";
+
+    callback edited(string);
+    callback activate(int);
+    callback activate-alt(int);   // Shift+Enter
+    callback activate-admin(int); // Ctrl+Shift+Enter
+    callback dismiss();
+    callback media-previous();
+    callback media-toggle();
+    callback media-next();
+    callback volume-up();
+    callback volume-down();
+
+    public function focus-input() {
+        input.focus();
+    }
+
+    title: "Flux";
+    no-frame: true;
+    always-on-top: true;
+    background: Theme.bg;
+    default-font-family: "Segoe UI";
+    width: 981px;
+    height: layout.preferred-height;
+
+    Rectangle {
+        border-width: 1px;
+        border-color: Theme.border;
+    }
+
+    keys := FocusScope {
+        capture-key-pressed(event) => {
+            // Komut çubuğu içi medya kısayolları: yalnızca Alt basılıyken (Ctrl+Alt = AltGr etkilenmez).
+            if (event.modifiers.alt && !event.modifiers.control && !event.modifiers.meta && !event.modifiers.shift) {
+                if (event.text == "p" || event.text == "P") {
+                    root.media-toggle();
+                    return accept;
+                }
+                if (event.text == Key.LeftArrow) {
+                    root.media-previous();
+                    return accept;
+                }
+                if (event.text == Key.RightArrow) {
+                    root.media-next();
+                    return accept;
+                }
+                if (event.text == Key.UpArrow) {
+                    root.volume-up();
+                    return accept;
+                }
+                if (event.text == Key.DownArrow) {
+                    root.volume-down();
+                    return accept;
+                }
+            }
+            if (event.text == Key.DownArrow) {
+                root.selected = Math.min(root.selected + 1, root.items.length - 1);
+                return accept;
+            }
+            if (event.text == Key.UpArrow) {
+                root.selected = Math.max(root.selected - 1, 0);
+                return accept;
+            }
+            if (event.text == Key.Return && event.modifiers.control && event.modifiers.shift) {
+                root.activate-admin(root.selected);
+                return accept;
+            }
+            if (event.text == Key.Return && event.modifiers.shift) {
+                root.activate-alt(root.selected);
+                return accept;
+            }
+            if (event.text == Key.Return) {
+                root.activate(root.selected);
+                return accept;
+            }
+            if (event.text == Key.Escape) {
+                root.dismiss();
+                return accept;
+            }
+            reject
+        }
+
+        layout := HorizontalLayout {
+            // Ana sütun (arama ve sonuçlar)
+            VerticalLayout {
+                width: 680px;
+                horizontal-stretch: 0;
+
+                // Arama satırı
+                HorizontalLayout {
+                    height: 56px;
+                    padding-left: 18px;
+                    padding-right: 18px;
+                    spacing: 12px;
+
+                    Path {
+                        width: 20px;
+                        height: 20px;
+                        y: (parent.height - self.height) / 2;
+                        viewbox-width: 24;
+                        viewbox-height: 24;
+                        stroke: Theme.muted;
+                        stroke-width: 2px;
+                        commands: "M 17.5 11 A 6.5 6.5 0 1 1 4.5 11 A 6.5 6.5 0 1 1 17.5 11 M 16 16 L 20 20";
+                    }
+
+                    Rectangle {
+                        input := TextInput {
+                            text <=> root.query;
+                            color: Theme.text;
+                            font-size: 19px;
+                            vertical-alignment: center;
+                            single-line: true;
+                            edited => { root.edited(self.text); }
+                        }
+                        Text {
+                            visible: root.query == "";
+                            text: root.placeholder;
+                            color: Theme.muted;
+                            font-size: 19px;
+                            vertical-alignment: center;
+                            horizontal-alignment: left;
+                            width: 100%;
+                        }
+                    }
+                }
+
+                // Sonuçlar
+                if root.items.length > 0: Rectangle {
+                    height: 1px;
+                    background: Theme.border;
+                }
+                if root.items.length > 0: VerticalLayout {
+                    padding: 6px;
+                    for item[i] in root.items: Row {
+                        item: item;
+                        active: i == root.selected;
+                        hovered => { root.selected = i; }
+                        clicked => { root.activate(i); }
+                    }
+                }
+
+                // Yan panel ana sütundan uzunken alt bilgi satırını alta yaslar.
+                Rectangle {
+                    min-height: 0px;
+                    preferred-height: 0px;
+                    vertical-stretch: 1;
+                }
+
+                // Alt bilgi
+                Rectangle {
+                    height: 1px;
+                    background: Theme.border;
+                }
+                HorizontalLayout {
+                    height: 30px;
+                    padding-left: 16px;
+                    padding-right: 16px;
+                    Text {
+                        text: root.hint;
+                        color: Theme.muted;
+                        font-size: 11.5px;
+                        vertical-alignment: center;
+                    }
+                    Text {
+                        text: root.usage-text;
+                        color: Theme.muted;
+                        font-size: 11.5px;
+                        vertical-alignment: center;
+                        horizontal-alignment: right;
+                    }
+                }
+            }
+
+            // Sütun ayırıcı
+            Rectangle {
+                width: 1px;
+                horizontal-stretch: 0;
+                background: Theme.border;
+            }
+
+            // Yan panel (Medya + Sistem)
+            VerticalLayout {
+                width: 300px;
+                horizontal-stretch: 0;
+                alignment: start;
+
+                MediaCard {
+                    info: root.media;
+                    previous => { root.media-previous(); }
+                    toggle => { root.media-toggle(); }
+                    next => { root.media-next(); }
+                }
+
+                Rectangle {
+                    height: 1px;
+                    background: Theme.border;
+                }
+
+                SystemCard {
+                    hw: root.hw;
+                }
+            }
+        }
+    }
+}
