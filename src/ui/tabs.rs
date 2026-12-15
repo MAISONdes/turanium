@@ -108,7 +108,14 @@ pub fn draw_tabs(p: &mut Painter, full: RectF, order: &[PanelId], active: PanelI
     for (index, &id) in order.iter().enumerate() {
         let r = RectF { x, y, w: step, h: TAB_SIZE };
         let selected = id == active;
-        let color = if selected { theme.text } else { theme.subtext };
+        let disabled = id == PanelId::Notifications && !crate::setup::identity::ENABLED && !crate::notifications::listener::has_package_identity();
+        let color = if disabled {
+            Rgba(theme.subtext.0, theme.subtext.1, theme.subtext.2, theme.subtext.3 / 2)
+        } else if selected {
+            theme.text
+        } else {
+            theme.subtext
+        };
         p.icon(id.glyph(), RectF { h: TAB_SIZE - 6.0, ..r }, 15.0, color);
         if selected {
             let dot = marker.unwrap_or_else(|| Marker::resting(index));

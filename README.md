@@ -1,22 +1,6 @@
-<div align="center">
+# Flux
 
-<img src="package/content/Assets/logo.png" width="88" alt="PixelPerch's logo">
-
-# PixelPerch
-
-**A Dynamic Island and a glass dock for Windows 11. One small file, written in Rust.**
-
-[![Latest release](https://img.shields.io/github/v/release/Rover1218/PixelPerch)](https://github.com/Rover1218/PixelPerch/releases/latest)
-[![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue)](LICENSE)
-![Windows 11](https://img.shields.io/badge/Windows-11-0078D4)
-
-<a href="https://apps.microsoft.com/detail/9P2959VB9726"><img src="https://get.microsoft.com/images/en-us%20dark.svg" width="220" alt="Get it from Microsoft"></a>
-
-### [⬇ Download PixelPerch-Setup.exe](https://github.com/Rover1218/PixelPerch/releases/latest/download/PixelPerch-Setup.exe)
-
-![The island opens with music, a reminder is typed, a file is dropped on the shelf, and the pointer goes along the dock](docs/pictures/film.webp)
-
-</div>
+Flux is a personal fork of PixelPerch by Rover1218 (MIT) with extra features. Updates from PixelPerch are switched off.
 
 PixelPerch sits at the top of your screen as a small pill with the time. Point
 at it and it opens: music, search, clipboard history, notes, reminders, quick
@@ -249,7 +233,6 @@ files is sent.
 
 | Service | When | What it gets |
 |---|---|---|
-| GitHub | only with the setup file's copy: every ten minutes, with "Look for updates" on | a request for the newest version |
 | Open-Meteo | in the Widgets tab, once you typed a place | that place |
 | Wallhaven, Picsum, Bing | in the Wallpapers tab, and once a day with "Daily" on | the section you look at |
 | LRCLIB | while music plays, with "Synced lyrics" on (off at first) | the song's title and artist |

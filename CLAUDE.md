@@ -1,10 +1,35 @@
-# PixelPerch: notes for coding agents and contributors
+# Flux: notes for coding agents and contributors
 
 A Dynamic-Island-style notch and a taskbar replacement ("the dock") for
 Windows 11. One Rust program of about 5 MB, no framework, no web view. The
 [README](README.md) says what it does for people; this file says how it works
 and what to watch out for. Keep it true: when you change something described
 here, change it here too.
+
+## This is a fork
+
+Flux is a personal fork of PixelPerch 1.2.10 by Rover1218 (MIT, see
+`LICENSE`), with features ported from the earlier Flux (Rust + Slint, kept
+under `legacy/flux-slint` and not built). What differs from upstream:
+
+- **Names**: the exe is `flux.exe`, installed to `%LOCALAPPDATA%\Programs\Flux`;
+  window classes, the Run value, the Uninstall key and the clipboard marker
+  all say Flux, so it can sit next to the real PixelPerch.
+- **No updates from upstream**: `update::ENABLED` is false. Nothing asks
+  GitHub; the switch and the button are hidden. The update code still builds
+  and its tests still run.
+- **No package identity**: `setup::identity::ENABLED` is false. The signed
+  package in `package\` belongs to PixelPerch (its name and `pixelperch.exe`
+  are inside, and the key is gone), so the setup neither registers it nor asks
+  for an administrator, and the Notifications tab is greyed out. A package of
+  our own would need a certificate of our own.
+- **Release, Store and signing** (`release.ps1`, `store.ps1`, `sign-update.ps1`,
+  `make-keys.ps1`, `make-package.ps1`) are upstream's and not used here.
+- The owner of this fork decides features; upstream's product decisions below
+  are kept as background, not as rules. In particular, window management
+  (snapping, always on top, moving to another screen) is wanted here.
+- `core.autocrlf` is off in this repository, so files keep CRLF or LF as they
+  came. Check `git diff --ignore-cr-at-eol` when a diff looks too big.
 
 ## Commands
 

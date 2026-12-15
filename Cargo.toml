@@ -1,5 +1,5 @@
 [package]
-name = "pixelperch"
+name = "flux"
 version = "1.2.10"
 authors = ["Rover1218"]
 description = "A light Dynamic-Island-style notch and dock for Windows 11"

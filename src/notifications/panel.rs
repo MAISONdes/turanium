@@ -19,6 +19,7 @@ use crate::layout::RectF;
 use crate::panels::{Ctx, Panel, PanelId, StripIndicator};
 use crate::popups::PopupKind;
 use crate::setup::identity::{self, Outcome};
+use crate::support::Support;
 use crate::ui::hit::{Action, HitRegion};
 use crate::ui::painter::{Align, Painter, TextStyle};
 
@@ -116,6 +117,7 @@ const APP_ICON: f32 = 28.0;
 const GLYPH_NOTE: char = '\u{EA8F}';
 
 pub struct NotifPanel {
+    support: Support<()>,
     store: NotifStore,
     access: Access,
     listener: Option<Listener>,
@@ -135,10 +137,16 @@ pub struct NotifPanel {
 impl NotifPanel {
     pub fn new(ctx_tx: &crate::events::EventSender) -> Self {
         let identity = has_package_identity();
+        let support = if identity || identity::ENABLED {
+            Support::Available(())
+        } else {
+            Support::Unsupported(tr("Notifications need a package identity, which this build doesn't have.").into())
+        };
         if identity {
             crate::ui::app_icons::start(ctx_tx.clone());
         }
         NotifPanel {
+            support,
             store: NotifStore::default(),
             access: if identity { Access::Waiting } else { Access::NoIdentity },
             listener: identity.then(|| Listener::start(ctx_tx.clone())),
@@ -281,9 +289,20 @@ impl Panel for NotifPanel {
     fn draw(&mut self, p: &mut Painter, area: RectF, hits: &mut Vec<HitRegion>) {
         // Only what this drawing shows can be pressed.
         self.cards.clear();
+        if let Support::Unsupported(why) = &self.support {
+            let theme = p.theme.clone();
+            let mid = area.y + area.h / 2.0;
+            let grey = Rgba(theme.subtext.0, theme.subtext.1, theme.subtext.2, theme.subtext.3 / 2);
+            p.icon(GLYPH_BELL, RectF { y: mid - 46.0, h: 30.0, ..area }, 22.0, grey);
+            let t = TextStyle { size: 14.0, weight: 700, color: theme.subtext, align: Align::Center, ..TextStyle::default() };
+            p.text(tr("Not available"), RectF { y: mid - 10.0, h: 20.0, ..area }, &t);
+            let s = TextStyle { size: 12.0, color: theme.subtext, align: Align::Center, ellipsis: false, ..TextStyle::default() };
+            p.text(why, RectF { x: area.x + 24.0, y: mid + 14.0, w: area.w - 48.0, h: 40.0 }, &s);
+            return;
+        }
         match self.access {
             Access::NoIdentity => {
-                self.draw_message(p, RectF { h: area.h - 40.0, ..area }, tr("Notifications need your permission"), tr("Windows asks once; PixelPerch then restarts"));
+                self.draw_message(p, RectF { h: area.h - 40.0, ..area }, tr("Notifications need your permission"), tr("Windows asks once; Flux then restarts"));
                 let accent = p.theme.accent;
                 let ink = Rgba(0x10, 0x10, 0x12, 0xFF);
                 let st = TextStyle { size: 12.5, weight: 700, color: ink, align: Align::Center, ..TextStyle::default() };
@@ -347,6 +366,9 @@ impl Panel for NotifPanel {
                 }
             }
             NotifAction::SetUp => {
+                if !identity::ENABLED {
+                    return false;
+                }
                 self.access = Access::SettingUp;
                 let tx = ctx.tx.clone();
                 crate::net::spawn("identity", move || {

@@ -104,6 +104,21 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f35b0b9b788e7109a8eb0607f5c8a13495edee3ef8e246f60f0664a7cd25b277"
 
 [[package]]
+name = "flux"
+version = "1.2.10"
+dependencies = [
+ "chrono",
+ "chrono-tz",
+ "embed-resource",
+ "rrule",
+ "serde",
+ "serde_json",
+ "toml",
+ "windows",
+ "windows-core 0.101.0",
+]
+
+[[package]]
 name = "futures-core"
 version = "0.3.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -234,21 +249,6 @@ name = "pin-project-lite"
 version = "0.2.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe"
-
-[[package]]
-name = "pixelperch"
-version = "1.2.10"
-dependencies = [
- "chrono",
- "chrono-tz",
- "embed-resource",
- "rrule",
- "serde",
- "serde_json",
- "toml",
- "windows",
- "windows-core 0.101.0",
-]
 
 [[package]]
 name = "proc-macro2"

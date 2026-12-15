@@ -140,66 +140,73 @@ pub fn pages() -> Vec<Page> {
             glyph: '\u{E713}',
             subtitle: k!("Startup, updates and where the island shows"),
             colour: Rgba(0x8A, 0x8F, 0x98, 0xFF),
-            rows: vec![
-                row(k!("Start with Windows"), k!("Open PixelPerch when you sign in"), toggle("general", "start_with_windows", |c| c.general.start_with_windows)),
-                row(k!("Look for updates"), k!("On GitHub, every 10 minutes; they are installed when you say so"), toggle("general", "updates", |c| c.general.updates)),
-                row(
-                    k!("Show tray icon"),
-                    k!("Without it, right-click the island for Settings and Quit"),
-                    toggle("general", "show_tray_icon", |c| c.general.show_tray_icon),
-                ),
-                row(
-                    k!("Screen"),
-                    k!("Which monitor shows the island"),
-                    Control::Choice {
-                        table: "general",
-                        key: "follow",
-                        options: &[("follow", k!("Follow mouse")), ("primary", k!("Main screen"))],
-                        get: |c| match c.general.follow {
-                            FollowMode::Primary => "primary",
-                            _ => "follow",
+            rows: {
+                let mut rows = vec![
+                    row(k!("Start with Windows"), k!("Open Flux when you sign in"), toggle("general", "start_with_windows", |c| c.general.start_with_windows)),
+                ];
+                if crate::update::ENABLED {
+                    rows.push(row(k!("Look for updates"), k!("On GitHub, every 10 minutes; they are installed when you say so"), toggle("general", "updates", |c| c.general.updates)));
+                }
+                rows.extend([
+                    row(
+                        k!("Show tray icon"),
+                        k!("Without it, right-click the island for Settings and Quit"),
+                        toggle("general", "show_tray_icon", |c| c.general.show_tray_icon),
+                    ),
+                    row(
+                        k!("Screen"),
+                        k!("Which monitor shows the island"),
+                        Control::Choice {
+                            table: "general",
+                            key: "follow",
+                            options: &[("follow", k!("Follow mouse")), ("primary", k!("Main screen"))],
+                            get: |c| match c.general.follow {
+                                FollowMode::Primary => "primary",
+                                _ => "follow",
+                            },
                         },
-                    },
-                ).apart(),
-                row(k!("Hide in fullscreen"), k!("Games and videos get the whole screen"), toggle("island", "hide_in_fullscreen", |c| c.island.hide_in_fullscreen)),
-                row(
-                    k!("Over maximised windows"),
-                    k!("Shrink to a thin line so it never covers tabs"),
-                    Control::Choice {
-                        table: "island",
-                        key: "dodge",
-                        options: &[("slim", k!("Thin line")), ("off", k!("Keep pill"))],
-                        get: |c| if c.island.dodge == Dodge::Slim { "slim" } else { "off" },
-                    },
-                ),
-                row(k!("Keep room for the island"), k!("Maximised and snapped windows stop below it"), toggle("island", "reserve", |c| c.island.reserve)),
-                row(k!("Thin line thickness"), k!("How thick the line is over maximised windows"), slider("island", "slim_h", SLIM_H_MIN, SLIM_H_MAX, 1.0, "", |c| c.island.slim_h.clamp(SLIM_H_MIN, SLIM_H_MAX))),
-                row(
-                    k!("When nothing is playing"),
-                    k!("What the closed island shows"),
-                    Control::Choice {
-                        table: "island",
-                        key: "idle",
-                        options: &[("clock", k!("Clock")), ("line", k!("Thin line")), ("pill", k!("Empty pill"))],
-                        get: |c| match c.island.idle {
-                            Idle::Clock => "clock",
-                            Idle::Line => "line",
-                            Idle::Pill => "pill",
+                    ).apart(),
+                    row(k!("Hide in fullscreen"), k!("Games and videos get the whole screen"), toggle("island", "hide_in_fullscreen", |c| c.island.hide_in_fullscreen)),
+                    row(
+                        k!("Over maximised windows"),
+                        k!("Shrink to a thin line so it never covers tabs"),
+                        Control::Choice {
+                            table: "island",
+                            key: "dodge",
+                            options: &[("slim", k!("Thin line")), ("off", k!("Keep pill"))],
+                            get: |c| if c.island.dodge == Dodge::Slim { "slim" } else { "off" },
                         },
-                    },
-                ).apart(),
-                row(
-                    k!("Thin line while music plays"),
-                    k!("The closed island stays a thin line; hover it to see the music"),
-                    toggle("island", "music_line", |c| c.island.music_line),
-                ),
-                row(
-                    k!("Song title on the closed island"),
-                    k!("Wider while music plays, with the title and artist beside the cover"),
-                    toggle("island", "music_title", |c| c.island.music_title),
-                ),
-                row(k!("Language"), k!("Of the words in the island, the dock and Settings"), Control::Language),
-            ],
+                    ),
+                    row(k!("Keep room for the island"), k!("Maximised and snapped windows stop below it"), toggle("island", "reserve", |c| c.island.reserve)),
+                    row(k!("Thin line thickness"), k!("How thick the line is over maximised windows"), slider("island", "slim_h", SLIM_H_MIN, SLIM_H_MAX, 1.0, "", |c| c.island.slim_h.clamp(SLIM_H_MIN, SLIM_H_MAX))),
+                    row(
+                        k!("When nothing is playing"),
+                        k!("What the closed island shows"),
+                        Control::Choice {
+                            table: "island",
+                            key: "idle",
+                            options: &[("clock", k!("Clock")), ("line", k!("Thin line")), ("pill", k!("Empty pill"))],
+                            get: |c| match c.island.idle {
+                                Idle::Clock => "clock",
+                                Idle::Line => "line",
+                                Idle::Pill => "pill",
+                            },
+                        },
+                    ).apart(),
+                    row(
+                        k!("Thin line while music plays"),
+                        k!("The closed island stays a thin line; hover it to see the music"),
+                        toggle("island", "music_line", |c| c.island.music_line),
+                    ),
+                    row(
+                        k!("Song title on the closed island"),
+                        k!("Wider while music plays, with the title and artist beside the cover"),
+                        toggle("island", "music_title", |c| c.island.music_title),
+                    ),
+                    row(k!("Language"), k!("Of the words in the island, the dock and Settings"), Control::Language),
+                ]);
+                rows
+            },
         },
         Page {
             title: k!("Appearance"),
@@ -258,11 +265,11 @@ pub fn pages() -> Vec<Page> {
         Page {
             title: k!("Taskbar"),
             glyph: '\u{E75B}',
-            subtitle: k!("PixelPerch's own dock"),
+            subtitle: k!("Flux's own dock"),
             colour: Rgba(0x2F, 0x7F, 0xEA, 0xFF),
             rows: vec![
                 row(
-                    k!("Use PixelPerch's taskbar"),
+                    k!("Use Flux's taskbar"),
                     k!("Hides Windows' taskbar while on. Right-click the dock for Show Windows taskbar."),
                     toggle("taskbar", "enabled", |c| c.taskbar.enabled),
                 ),
@@ -374,7 +381,7 @@ pub fn pages() -> Vec<Page> {
                 row(k!("Keyboard language"), k!("Shown when you have more than one; a click switches"), toggle("taskbar", "language", |c| c.taskbar.language)),
                 row(
                     k!("Battery opens"),
-                    k!("PixelPerch's controls on the island, or Windows' quick settings"),
+                    k!("Flux's controls on the island, or Windows' quick settings"),
                     Control::Choice {
                         table: "taskbar",
                         key: "battery",
@@ -649,7 +656,8 @@ mod tests {
 
     #[test]
     fn rows_are_grouped_into_cards() {
-        assert_eq!(cards_of("General"), [0..3, 3..8, 8..11, 11..12]);
+        let general = if crate::update::ENABLED { vec![0..3, 3..8, 8..11, 11..12] } else { vec![0..2, 2..7, 7..10, 10..11] };
+        assert_eq!(cards_of("General"), general);
         // The theme cards stand alone; sizes and corners each have their own card.
         assert_eq!(cards_of("Appearance"), [0..1, 1..3, 3..7, 7..10]);
         let behaviour = cards_of("Behaviour");

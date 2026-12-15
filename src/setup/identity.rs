@@ -1,6 +1,6 @@
 //! Windows shows an app's notifications only to apps with a *package
 //! identity*. A tiny signed package (package\pixelperch.msix, in this exe)
-//! gives pixelperch.exe one while it stays in its own folder. Windows takes
+//! gives flux.exe one while it stays in its own folder. Windows takes
 //! the package once its certificate is trusted on this PC: the one thing
 //! that asks for an administrator.
 //!
@@ -27,17 +27,20 @@ use windows::core::{Error, HRESULT, HSTRING, PCWSTR, Result, w};
 
 use crate::log;
 
+/// Whether sparse-package identity registration and trust prompts are active.
+pub const ENABLED: bool = false;
+
 const PACKAGE: &[u8] = include_bytes!("../../package/pixelperch.msix");
 const CERTIFICATE: &[u8] = include_bytes!("../../package/pixelperch.cer");
-/// As in package\content\AppxManifest.xml.
-const NAME: &str = "PixelPerch.Personal";
-const PUBLISHER: &str = "CN=PixelPerch Dev";
+/// As in res\app.manifest.
+const NAME: &str = "Flux.Personal";
+const PUBLISHER: &str = "CN=Flux Dev";
 const VERSION: (u16, u16, u16, u16) = (1, 0, 2, 0);
 /// Part of the certificate's subject.
-const SUBJECT: PCWSTR = w!("PixelPerch Dev");
+const SUBJECT: PCWSTR = w!("Flux Dev");
 
 /// In front of the name in the manifest, and the two ends it can have.
-const NAMED: &[u8] = b"packageName=\"PixelPerch.";
+const NAMED: &[u8] = b"packageName=\"Flux.";
 const APP: &[u8; 8] = b"Personal";
 const SETUP: &[u8; 8] = b"SetupApp";
 
@@ -86,7 +89,7 @@ impl Store {
         }
     }
 
-    /// Takes every certificate of PixelPerch's out (earlier ones too).
+    /// Takes every certificate of Flux's out (earlier ones too).
     fn clear(&self) -> Result<()> {
         unsafe {
             let mut last: Option<*const CERT_CONTEXT> = None;
@@ -110,12 +113,18 @@ impl Drop for Store {
 }
 
 pub fn trusted() -> bool {
+    if !ENABLED {
+        return false;
+    }
     Store::open(false).is_ok_and(|s| s.has_ours())
 }
 
 /// As an administrator (`--trust`, `--untrust`): only this very certificate,
 /// so nothing else can be slipped in.
 pub fn trust(on: bool) -> Result<()> {
+    if !ENABLED {
+        return Ok(());
+    }
     let s = Store::open(true)?;
     s.clear()?;
     if on { unsafe { CertAddEncodedCertificateToStore(Some(s.0), X509_ASN_ENCODING, CERTIFICATE, CERT_STORE_ADD_REPLACE_EXISTING, None) } } else { Ok(()) }
@@ -166,7 +175,7 @@ fn add(dir: &Path) -> Result<()> {
     for p in registered() {
         PackageManager::new()?.RemovePackageAsync(&p.Id()?.FullName()?)?.join()?;
     }
-    let file = std::env::temp_dir().join(format!("PixelPerch-{}.msix", std::process::id()));
+    let file = std::env::temp_dir().join(format!("Flux-{}.msix", std::process::id()));
     std::fs::write(&file, PACKAGE).map_err(|e| Error::new(HRESULT(-1), e.to_string()))?;
     let uri = |p: &Path| Uri::CreateUri(&HSTRING::from(crate::tools::libre::address(p)));
     let done = (|| {
@@ -182,7 +191,7 @@ fn add(dir: &Path) -> Result<()> {
 /// Gives the exe in `dir` its identity; it counts from its next start on.
 /// `ask`: an administrator may be asked for.
 pub fn register(dir: &Path, ask: bool) -> Outcome {
-    if crate::store::STORE || registered().iter().any(|p| is_current(p, dir)) {
+    if !ENABLED || crate::store::STORE || registered().iter().any(|p| is_current(p, dir)) {
         return Outcome::Done;
     }
     if !trusted() {
@@ -203,6 +212,9 @@ pub fn register(dir: &Path, ask: bool) -> Outcome {
 
 /// After an update: the package as the new version has it, if there is one.
 pub fn refresh(dir: &Path) {
+    if !ENABLED {
+        return;
+    }
     if !registered().is_empty() {
         register(dir, false);
     }
@@ -210,6 +222,9 @@ pub fn refresh(dir: &Path) {
 
 /// Takes it all back. The certificate stays if the administrator says No.
 pub fn unregister() {
+    if !ENABLED {
+        return;
+    }
     for p in registered() {
         let gone = p.Id().and_then(|i| i.FullName()).and_then(|n| PackageManager::new()?.RemovePackageAsync(&n)?.join());
         if let Err(e) = gone {
@@ -227,9 +242,11 @@ mod tests {
 
     #[test]
     fn the_package_is_the_one_in_the_manifest() {
-        let m = include_str!("../../package/content/AppxManifest.xml");
-        let (a, b, c, d) = VERSION;
-        assert!(m.contains(&format!("Name=\"{NAME}\" Publisher=\"{PUBLISHER}\" Version=\"{a}.{b}.{c}.{d}\"")));
+        if ENABLED {
+            let m = include_str!("../../package/content/AppxManifest.xml");
+            let (a, b, c, d) = VERSION;
+            assert!(m.contains(&format!("Name=\"{NAME}\" Publisher=\"{PUBLISHER}\" Version=\"{a}.{b}.{c}.{d}\"")));
+        }
         // The installed exe's manifest must name the same one.
         let exe = belonging(include_bytes!("../../res/app.manifest"), true).unwrap();
         assert!(String::from_utf8(exe).unwrap().contains(&format!("publisher=\"{PUBLISHER}\" packageName=\"{NAME}\"")));
@@ -249,7 +266,7 @@ mod tests {
 
     #[test]
     fn folders_are_the_same_whatever_their_case() {
-        assert!(same_folder(r"C:\A\PixelPerch\", r"c:\a\pixelperch"));
-        assert!(!same_folder(r"C:\A\PixelPerch", r"C:\A"));
+        assert!(same_folder(r"C:\A\Flux\", r"c:\a\flux"));
+        assert!(!same_folder(r"C:\A\Flux", r"C:\A"));
     }
 }

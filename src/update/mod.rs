@@ -20,16 +20,19 @@ use crate::store::STORE;
 use crate::window::tray::TrayCommand;
 use offer::{Found, Offer};
 
+/// Whether automatic and manual update checks are active.
+pub const ENABLED: bool = false;
+
 pub const PAGE: &str = "https://github.com/Rover1218/PixelPerch";
 /// Where people can support the project with a coffee or a monthly amount.
 pub const SPONSOR: &str = "https://github.com/sponsors/Rover1218";
 /// Where the newest release keeps its files. Set while building to try
 /// updates without GitHub.
-const FEED: &str = match option_env!("PIXELPERCH_FEED") {
+const FEED: &str = match option_env!("FLUX_FEED") {
     Some(f) => f,
     None => "https://github.com/Rover1218/PixelPerch/releases/latest/download/",
 };
-const SETUP: &str = "PixelPerch-Setup.exe";
+const SETUP: &str = "Flux-Setup.exe";
 const EVERY: Duration = Duration::from_secs(10 * 60);
 /// After signing in, the network takes a moment.
 const FIRST: Duration = Duration::from_secs(20);
@@ -58,7 +61,7 @@ fn folder() -> PathBuf {
 
 /// UI thread: starts looking, or only when asked to (`by_itself` off).
 pub fn sync(by_itself: bool, tx: &EventSender) {
-    if STORE {
+    if !ENABLED || STORE {
         return;
     }
     TO_APP.set(Some(tx.clone()));
@@ -76,11 +79,17 @@ pub fn sync(by_itself: bool, tx: &EventSender) {
 
 /// Where things stand, for the Settings window.
 pub fn status() -> Status {
+    if !ENABLED {
+        return Status::Unknown;
+    }
     STATUS.with_borrow(Clone::clone)
 }
 
 /// The user wants to know now.
 pub fn check_now() {
+    if !ENABLED {
+        return;
+    }
     if STORE {
         return crate::controls::system::open("ms-windows-store://downloadsandupdates");
     }
@@ -92,6 +101,9 @@ pub fn check_now() {
 
 /// From the Settings window: the app is to do it.
 pub fn ask_install() {
+    if !ENABLED {
+        return;
+    }
     TO_APP.with_borrow(|t| {
         if let Some(tx) = t {
             tx.send(AppEvent::Run(TrayCommand::Update));
@@ -161,6 +173,9 @@ fn look(ready: &Option<Offer>) -> Result<Status, String> {
 /// Starts the fetched setup; it waits for this program to end, takes its
 /// place and starts it again.
 pub fn install() -> Result<(), String> {
+    if !ENABLED {
+        return Err(tr("There is no update").into());
+    }
     let Status::Ready(offer) = status() else { return Err(tr("There is no update").into()) };
     // Once more: it has been lying there.
     let Some(file) = fetched(&offer) else {
@@ -199,6 +214,9 @@ pub fn finish() -> Option<Finished> {
     }
     if let Some(app) = data_dir().parent() {
         install::tidy(app);
+    }
+    if !ENABLED {
+        return None;
     }
     let dir = folder();
     let from = std::fs::read_to_string(dir.join("from.txt")).ok()?;
