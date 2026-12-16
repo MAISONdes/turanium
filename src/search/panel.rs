@@ -1,6 +1,7 @@
 //! The Search tab: a field, and what it finds below.
 
 use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
 
 use windows::Win32::Graphics::Direct2D::ID2D1Bitmap1;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
@@ -11,9 +12,11 @@ use windows::Win32::UI::WindowsAndMessaging::{ASFW_ANY, AllowSetForegroundWindow
 use super::commands::{self, AudioState, Command, CommandState};
 use super::index::Files;
 use super::pathopen::{self, PathListing};
+use super::profiles::{self, ProfileAction, ProfileCache};
 use super::recent::Recent;
 use super::shell::{AdminOutcome, Shell, admin_target, open_admin, show_in_folder};
-use super::{AppItem, Found, News, Target, rank_with};
+use super::snippets::{self, SnippetAction, SnippetCache};
+use super::{AppItem, Found, News, Target, rank_all};
 use crate::calendar::remind;
 use crate::clipboard::panel::now_unix_ms;
 use crate::clipboard::watch::{Payload, write};
@@ -25,6 +28,7 @@ use crate::layout::RectF;
 use crate::log;
 use crate::net::{self, url_encode};
 use crate::panels::{Ctx, Panel, PanelId};
+use crate::popups::PopupKind;
 use crate::render::image::upload_pbgra;
 use crate::taskbar::pins;
 use crate::ui::field::Field;
@@ -58,6 +62,8 @@ const GLYPH_FORGET: char = '\u{E711}';
 const GLYPH_FOLDER: char = '\u{E838}';
 const GLYPH_SUM: char = '\u{E8EF}';
 const GLYPH_COMMAND: char = '\u{E945}';
+const GLYPH_SNIPPET: char = '\u{E943}';
+const GLYPH_PROFILE: char = '\u{E737}';
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum OpenMode {
@@ -119,6 +125,15 @@ pub struct SearchPanel {
     bright_asked: bool,
     bright_supported: Option<bool>,
     theme_asked: bool,
+    /// Cached snippets and workspace profiles, reloaded only when changed on disk.
+    snippets: SnippetCache,
+    profiles: ProfileCache,
+    snippets_path: Option<PathBuf>,
+    profiles_path: Option<PathBuf>,
+    /// Popups waiting for the island to deliver (e.g. profile launch summary).
+    pending_popups: Vec<PopupKind>,
+    #[cfg(test)]
+    now_override: Option<snippets::LocalDateTime>,
 }
 
 fn faint(c: Rgba, a: u8) -> Rgba {
@@ -165,7 +180,14 @@ fn icon_of(t: &Target) -> Option<String> {
         Target::App(id) => Some(format!("shell:AppsFolder\\{id}")),
         // Never touch UNC shares from the icon loader.
         Target::File(path) if !path.starts_with("\\\\") => Some(path.clone()),
-        Target::File(_) | Target::Page(_) | Target::Web(_) | Target::Link(_) | Target::Answer(_) | Target::Command(_) => None,
+        Target::File(_)
+        | Target::Page(_)
+        | Target::Web(_)
+        | Target::Link(_)
+        | Target::Answer(_)
+        | Target::Command(_)
+        | Target::Snippet(_)
+        | Target::Profile(_) => None,
     }
 }
 
@@ -185,6 +207,8 @@ fn glyph_of(f: &Found) -> char {
         Target::Web(_) | Target::Link(_) => GLYPH_WEB,
         Target::Answer(_) => GLYPH_SUM,
         Target::Command(_) => GLYPH_COMMAND,
+        Target::Snippet(_) => GLYPH_SNIPPET,
+        Target::Profile(_) => GLYPH_PROFILE,
     }
 }
 
@@ -206,7 +230,7 @@ fn open(t: &Target) -> bool {
         Target::Link(url) => system::open(url),
         Target::Web(words) => system::open(&format!("{WEB}{}", url_encode(words))),
         // Handled directly by `run`.
-        Target::Answer(_) | Target::Command(_) => return false,
+        Target::Answer(_) | Target::Command(_) | Target::Snippet(_) | Target::Profile(_) => return false,
     }
     true
 }
@@ -230,7 +254,15 @@ impl SearchPanel {
     fn look(&mut self) {
         self.asked += 1;
         let text = self.field.text.clone();
-        if let Some(pq) = pathopen::parse(&text) {
+        if text.trim().starts_with(';') {
+            self.files.clear();
+            self.path_dir = None;
+            self.path_query = None;
+            self.path_listing = None;
+            if let Some(p) = &self.snippets_path {
+                self.snippets.reload_if_changed(p);
+            }
+        } else if let Some(pq) = pathopen::parse(&text) {
             self.files.clear();
             if pq.is_network {
                 self.path_dir = None;
@@ -272,6 +304,11 @@ impl SearchPanel {
             }
             // Until the new files are there, the old ones that still fit stay.
             self.files.retain(|p| super::score(super::split_path(p).0, &text).is_some());
+            if profiles::parse_query(&text).is_some()
+                && let Some(p) = &self.profiles_path
+            {
+                self.profiles.reload_if_changed(p);
+            }
             self.probe_commands(&text);
         }
         self.selected = 0;
@@ -314,7 +351,20 @@ impl SearchPanel {
         self.found = if self.shows_recent() {
             self.recent.list().to_vec()
         } else {
-            rank_with(&self.apps, &self.files, &self.field.text, self.path_listing.as_ref(), &self.cmd_state)
+            #[cfg(test)]
+            let now = self.now_override.unwrap_or_else(snippets::local_now);
+            #[cfg(not(test))]
+            let now = snippets::local_now();
+            rank_all(
+                &self.apps,
+                &self.files,
+                &self.field.text,
+                self.path_listing.as_ref(),
+                &self.cmd_state,
+                &self.snippets.list,
+                &self.profiles.list,
+                now,
+            )
         };
         self.selected = was.and_then(|w| self.found.iter().position(|f| *f == w)).unwrap_or(0);
         self.top = scrolled(0, self.selected, self.rows.max(1), self.found.len());
@@ -386,6 +436,18 @@ impl SearchPanel {
             self.selected = i;
             self.failed = None;
             self.run_command(cmd.clone(), ctx);
+            return;
+        }
+        if let Target::Snippet(action) = &f.target {
+            self.selected = i;
+            self.failed = None;
+            self.run_snippet(action.clone(), ctx);
+            return;
+        }
+        if let Target::Profile(action) = &f.target {
+            self.selected = i;
+            self.failed = None;
+            self.run_profile(action.clone(), ctx);
             return;
         }
         let opened = match &f.target {
@@ -472,6 +534,75 @@ impl SearchPanel {
                 tx.send(AppEvent::Search(News::CommandDone { cmd, ok, volume: None, brightness: None, light_theme: None }));
             }
         });
+    }
+
+    fn run_snippet(&mut self, action: SnippetAction, ctx: &Ctx) {
+        match action {
+            SnippetAction::Paste { text, .. } => {
+                if copy_answer(&text, ctx.hwnd) {
+                    // Return focus to the previous window, hide the island, then send Ctrl+V.
+                    self.field.release();
+                    ctx.tx.send(AppEvent::CloseAndPaste);
+                } else {
+                    self.failed = Some(k!("Couldn't be opened"));
+                }
+            }
+            SnippetAction::Save { key, text } => {
+                let path = self.snippets_path.clone().unwrap_or_else(|| data_dir().join("snippets.json"));
+                let tx = ctx.tx.clone();
+                net::spawn("search-snippet", move || match snippets::upsert(&path, &key, &text) {
+                    Ok(Some(list)) => tx.send(AppEvent::Search(News::SnippetsSaved { ok: true, list: Some(list) })),
+                    Ok(None) => tx.send(AppEvent::Search(News::SnippetsSaved { ok: false, list: None })),
+                    Err(e) => {
+                        log::debug(&format!("saving snippet failed: {e}"));
+                        tx.send(AppEvent::Search(News::SnippetsSaved { ok: false, list: None }));
+                    }
+                });
+            }
+        }
+    }
+
+    fn run_profile(&mut self, action: ProfileAction, ctx: &Ctx) {
+        let path = self.profiles_path.clone().unwrap_or_else(|| data_dir().join("profiles.json"));
+        let tx = ctx.tx.clone();
+        match action {
+            ProfileAction::Launch(name) => {
+                if let Some(p) = &self.profiles_path {
+                    self.profiles.reload_if_changed(p);
+                }
+                let folded = super::fold(&name);
+                let Some(profile) = self.profiles.list.iter().find(|p| super::fold(&p.name) == folded).cloned() else {
+                    self.failed = Some(k!("Couldn't be opened"));
+                    return;
+                };
+                self.field.let_go();
+                ctx.tx.send(AppEvent::CloseIsland);
+                net::spawn("search-profile", move || {
+                    let (opened, total) = profiles::launch(&profile);
+                    tx.send(AppEvent::Search(News::ProfileLaunched { name: profile.name, opened, total }));
+                });
+            }
+            ProfileAction::Create(name) => {
+                net::spawn("search-profile-save", move || match profiles::create(&path, &name) {
+                    Ok(Some(list)) => tx.send(AppEvent::Search(News::ProfilesSaved { ok: true, list: Some(list) })),
+                    Ok(None) => tx.send(AppEvent::Search(News::ProfilesSaved { ok: false, list: None })),
+                    Err(e) => {
+                        log::debug(&format!("creating profile failed: {e}"));
+                        tx.send(AppEvent::Search(News::ProfilesSaved { ok: false, list: None }));
+                    }
+                });
+            }
+            ProfileAction::AddItem { profile, item } => {
+                net::spawn("search-profile-save", move || match profiles::add_item(&path, &profile, item) {
+                    Ok(Some(list)) => tx.send(AppEvent::Search(News::ProfilesSaved { ok: true, list: Some(list) })),
+                    Ok(None) => tx.send(AppEvent::Search(News::ProfilesSaved { ok: false, list: None })),
+                    Err(e) => {
+                        log::debug(&format!("adding profile item failed: {e}"));
+                        tx.send(AppEvent::Search(News::ProfilesSaved { ok: false, list: None }));
+                    }
+                });
+            }
+        }
     }
 
     /// Enter: the selected result. The web row only when it was gone to: it
@@ -608,6 +739,8 @@ impl Panel for SearchPanel {
         if !self.recent.is_loaded() {
             self.recent = Recent::load(data_dir().join("search.json"));
         }
+        self.snippets_path.get_or_insert_with(|| data_dir().join("snippets.json"));
+        self.profiles_path.get_or_insert_with(|| data_dir().join("profiles.json"));
         self.refresh();
     }
 
@@ -808,8 +941,42 @@ impl Panel for SearchPanel {
                 }
             }
             News::NoteAdded(_) | News::TodoAdded(_) => return false,
+            News::SnippetsSaved { ok, list } => {
+                if let Some(list) = list {
+                    self.snippets.set(list.clone(), self.snippets_path.as_deref());
+                }
+                if !*ok {
+                    self.failed = Some(k!("It couldn't be saved"));
+                } else {
+                    self.field.text.clear();
+                    self.look();
+                }
+            }
+            News::ProfilesSaved { ok, list } => {
+                if let Some(list) = list {
+                    self.profiles.set(list.clone(), self.profiles_path.as_deref());
+                }
+                if !*ok {
+                    self.failed = Some(k!("It couldn't be saved"));
+                } else {
+                    self.field.text.clear();
+                    self.look();
+                }
+            }
+            News::ProfileLaunched { name, opened, total } => {
+                self.pending_popups.push(PopupKind::Note {
+                    glyph: GLYPH_PROFILE,
+                    title: name.clone(),
+                    detail: profiles::launch_summary(*opened, *total),
+                });
+                return false;
+            }
         }
         true
+    }
+
+    fn take_popups(&mut self) -> Vec<PopupKind> {
+        std::mem::take(&mut self.pending_popups)
     }
 }
 
@@ -1057,5 +1224,50 @@ mod tests {
         let mut s = typed_for_picture("karanlık", None, state);
         assert_eq!(s.found[0].target, Target::Command(Command::SetTheme { light: false }));
         crate::ui::painter::shot::tab_as("search-flux-dark", PanelId::Search, |p, area, hits| s.draw(p, area, hits));
+    }
+
+    #[test]
+    #[ignore = "a picture"]
+    fn picture_search_snippets() {
+        let mut s = SearchPanel::new();
+        s.now_override = Some(snippets::LocalDateTime { year: 2026, month: 12, day: 16, hour: 10, minute: 30 });
+        s.snippets.set(
+            vec![
+                snippets::Snippet { key: ";imza".into(), text: "Saygılarımla,\nÖrnek Kullanıcı".into() },
+                snippets::Snippet { key: ";mail".into(), text: "ornek@example.com".into() },
+                snippets::Snippet { key: ";adres".into(), text: "Cumhuriyet Cad. No: 10, Kadıköy".into() },
+            ],
+            None,
+        );
+        s.field.text = ";".into();
+        s.refresh();
+        assert!(matches!(s.found[0].target, Target::Snippet(_)));
+        crate::ui::painter::shot::tab_as("search-snippets", PanelId::Search, |p, area, hits| s.draw(p, area, hits));
+    }
+
+    #[test]
+    #[ignore = "a picture"]
+    fn picture_search_profiles() {
+        let mut s = SearchPanel::new();
+        s.profiles.set(
+            vec![
+                profiles::Profile {
+                    name: "Kodlama".into(),
+                    items: vec![
+                        profiles::ProfileItem { target: "https://github.com".into(), label: String::new() },
+                        profiles::ProfileItem { target: r"D:\Demo\Projects".into(), label: String::new() },
+                    ],
+                },
+                profiles::Profile {
+                    name: "Toplantı".into(),
+                    items: vec![profiles::ProfileItem { target: "https://meet.example.com".into(), label: String::new() }],
+                },
+            ],
+            None,
+        );
+        s.field.text = "profil".into();
+        s.refresh();
+        assert!(matches!(s.found[0].target, Target::Profile(_)));
+        crate::ui::painter::shot::tab_as("search-profiles", PanelId::Search, |p, area, hits| s.draw(p, area, hits));
     }
 }

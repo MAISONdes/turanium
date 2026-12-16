@@ -51,6 +51,10 @@ pub enum Control {
     Player,
     /// The languages as chips (`general.language`).
     Language,
+    /// Saved text snippets expanded from Search (`data\snippets.json`).
+    Snippets,
+    /// Saved workspace profiles opened from Search (`data\profiles.json`).
+    Profiles,
 }
 
 pub struct Row {
@@ -88,6 +92,8 @@ impl Control {
                 | Control::AiAssistants
                 | Control::AiAdd
                 | Control::Player
+                | Control::Snippets
+                | Control::Profiles
         )
     }
 }
@@ -547,6 +553,20 @@ pub fn pages() -> Vec<Page> {
                 ),
                 row(k!("Muted apps"), k!("These never pop up"), Control::Muted),
             ],
+        },
+        Page {
+            title: k!("Snippets"),
+            glyph: '\u{E943}',
+            subtitle: k!("Text shortcuts expanded from Search"),
+            colour: Rgba(0x3B, 0xA8, 0xD4, 0xFF),
+            rows: vec![row(k!("Your snippets"), k!("Type ;key = text in Search to add one"), Control::Snippets)],
+        },
+        Page {
+            title: k!("Profiles"),
+            glyph: '\u{E737}',
+            subtitle: k!("Groups of apps, folders and links to open together"),
+            colour: Rgba(0x7B, 0xB6, 0x3E, 0xFF),
+            rows: vec![row(k!("Workspace profiles"), k!("Type profile new <name> in Search to create one"), Control::Profiles)],
         },
         Page { title: k!("Data & about"), glyph: '\u{E946}', subtitle: k!("Where things are kept, and the version"), colour: Rgba(0xA0, 0x71, 0x4F, 0xFF), rows: vec![row(k!("Data folder"), k!("Settings and clipboard history live here"), Control::DataFolder), row(k!("Updates"), "", Control::Updates)] },
     ]

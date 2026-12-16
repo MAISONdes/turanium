@@ -2,6 +2,7 @@
 +{} more
 0 min
 1 event
+1 item
 7 days
 A note before events
 A thin strip at the end of the dock
@@ -16,12 +17,14 @@ Add a task, e.g. Pay rent friday
 Add a time, like 6pm or tomorrow
 Add note: {}
 Add task: {}
+Add to {}: {}
 Add your own
 Airplane mode
 All
 All apps
 All day
 Allow it in Windows Settings › Privacy & security › Notifications
+Already in this profile.
 Alt+Space
 Always
 Animation speed
@@ -75,6 +78,7 @@ Clear unpinned?
 Clear?
 Click one to show or hide it in the AI tab
 Click to add
+Click × to remove a snippet. Type ;key = text in Search to add or replace one.
 Clicking an item also pastes it where you were typing
 Clipboard
 Clipboard history
@@ -103,6 +107,7 @@ Convert files
 Converted
 Copied, and kept in the Tools tab
 Copy
+Copy a path, folder or link, then press Paste link to add it to this profile.
 Copy screenshots
 Copy text, links, pictures or files and they show up here
 Copy the ICS link, then press Paste link.
@@ -113,6 +118,7 @@ Couldn't keep a copy of your own wallpaper, so nothing was changed
 Couldn't save the picture
 Couldn't save the picture: {}
 Counts an app's new notifications on its icon
+Create profile: {}
 Ctrl+Print Screen
 Ctrl+Shift+Enter as administrator
 Ctrl+Shift+S
@@ -140,6 +146,7 @@ Drop files here
 Drop pictures, videos or documents here
 Duplicate
 Dynamic Island and dock
+Empty
 Empty pill
 End
 End task
@@ -197,6 +204,7 @@ GitHub couldn't be asked
 Glass
 Google Calendar, Outlook or Todoist, by their secret link
 Graphite
+Groups of apps, folders and links to open together
 Hang from the edge like the notch, or float above it
 Hanging
 Hanging joins the top edge like a laptop notch
@@ -326,6 +334,7 @@ No AI apps found on this PC.
 No Wi-Fi adapter
 No app is playing sound
 No app matches
+No items in this profile yet.
 No lyrics for this track
 No matches
 No more fit
@@ -333,7 +342,9 @@ No networks found
 No output device
 No paired devices
 No place by that name
+No profiles yet.
 No screenshot
+No snippets yet. Built-in keys: ;date, ;time, ;now
 No sound device
 No wireless displays found
 None. Use the bell-off button on a notification to mute its app.
@@ -422,6 +433,9 @@ Press Enter to save
 Preview files with Space
 Printers and scanners
 Privacy and security
+Profile
+Profile is empty
+Profiles
 Project
 Project page
 Push the pointer against the edge to bring the dock back
@@ -446,6 +460,7 @@ Restart
 Right
 Rose
 Same as Windows
+Save snippet: {}
 Saved as {}
 Saved just now
 Saved {} ago
@@ -487,6 +502,7 @@ Shrink to a thin line so it never covers tabs
 Side
 Sign-in options
 Size
+Snippets
 Snow
 Solid when closed
 Some files are still in use: {}
@@ -522,6 +538,7 @@ Taskbar settings
 Tasks
 Temperature
 Text
+Text shortcuts expanded from Search
 Text size
 That PDF can't be read
 That calendar is here already.
@@ -539,6 +556,7 @@ That time is over
 The AI tab is full: hide one to add another.
 The Windows logo in your accent colour, or in Windows' blue
 The clipboard has no link or program path.
+The clipboard has no path or link.
 The closed island stays a thin line; hover it to see the music
 The dock sits in the middle of this edge
 The last ones show here
@@ -572,6 +590,7 @@ This file isn't whole ({} names)
 This is Flux {}
 This is the newest
 This needs Microsoft Office or LibreOffice
+This profile is full.
 Thunderstorm
 Time's up
 Timer
@@ -594,7 +613,9 @@ Turn auto-hide on
 Turn off an app's banners in Windows to see it only here
 Turn on location for desktop apps to see networks
 Turn on the color filter shortcut in Settings once
+Type ;key = text in Search to add one
 Type a number, 0–100
+Type profile new <name> in Search to create one
 Type your town to see it here
 Typing
 Under the record: the apps' icons, without their names
@@ -679,12 +700,14 @@ With more than one screen
 Without it, right-click the island for Settings and Quit
 Without it, the strip lights up only under the pointer
 Working on it…
+Workspace profiles
 Write something down…
 W{}
 Yesterday
 You're all caught up
 Your calendars
 Your info
+Your snippets
 Your {} minute timer
 Yours
 admin
@@ -694,6 +717,7 @@ now
 permission wasn't given
 there is no app to update
 under 1 min
+{} / {} opened
 {} PDFs
 {} a day
 {} bytes
@@ -708,6 +732,7 @@ under 1 min
 {} is out of range
 {} is ready
 {} is taken by another app. Pick other keys in Settings, Tabs.
+{} items
 {} min
 {} more, scroll here
 {} on the shelf

@@ -729,3 +729,28 @@ Unmute	Unmute
 Volume {}%	Volume {}%
 Volume {}% (muted)	Volume {}% (muted)
 This can't be opened as administrator	This can't be opened as administrator
+1 item	1 件
+Add to {}: {}	{} に追加: {}
+Already in this profile.	このプロファイルに既に追加されています。
+Click × to remove a snippet. Type ;key = text in Search to add or replace one.	削除するには × をクリックします。追加または置換するには検索で ;key = text と入力します。
+Copy a path, folder or link, then press Paste link to add it to this profile.	パス、フォルダー、またはリンクをコピーし、「リンクを貼り付け」を押して追加します。
+Create profile: {}	プロファイルを作成: {}
+Empty	空
+Groups of apps, folders and links to open together	まとめて開くアプリ、フォルダー、リンクのグループ
+No items in this profile yet.	このプロファイルにはまだ項目がありません。
+No profiles yet.	プロファイルはまだありません。
+No snippets yet. Built-in keys: ;date, ;time, ;now	スニペットはまだありません。組み込みキー: ;date, ;time, ;now
+Profile	プロファイル
+Profile is empty	プロファイルは空です
+Profiles	プロファイル
+Save snippet: {}	スニペットを保存: {}
+Snippets	スニペット
+Text shortcuts expanded from Search	検索から展開できるテキストショートカット
+The clipboard has no path or link.	クリップボードにパスまたはリンクがありません。
+This profile is full.	このプロファイルはいっぱいです。
+Type ;key = text in Search to add one	追加するには検索で ;key = text と入力します
+Type profile new <name> in Search to create one	作成するには検索で profile new <name> と入力します
+Workspace profiles	ワークスペースプロファイル
+Your snippets	保存したスニペット
+{} / {} opened	{} / {} 件を開きました
+{} items	{} 件

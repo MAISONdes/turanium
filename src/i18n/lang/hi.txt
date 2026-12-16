@@ -729,3 +729,28 @@ Unmute	Unmute
 Volume {}%	Volume {}%
 Volume {}% (muted)	Volume {}% (muted)
 This can't be opened as administrator	This can't be opened as administrator
+1 item	1 आइटम
+Add to {}: {}	{} में जोड़ें: {}
+Already in this profile.	यह पहले से इस प्रोफ़ाइल में है।
+Click × to remove a snippet. Type ;key = text in Search to add or replace one.	हटाने के लिए × पर क्लिक करें। जोड़ने या बदलने के लिए खोज में ;key = text लिखें।
+Copy a path, folder or link, then press Paste link to add it to this profile.	इस प्रोफ़ाइल में जोड़ने के लिए पथ, फ़ोल्डर या लिंक कॉपी करें, फिर लिंक पेस्ट करें दबाएँ।
+Create profile: {}	प्रोफ़ाइल बनाएँ: {}
+Empty	खाली
+Groups of apps, folders and links to open together	ऐप्स, फ़ोल्डर और लिंक के समूह जिन्हें एक साथ खोला जाए
+No items in this profile yet.	इस प्रोफ़ाइल में अभी कोई आइटम नहीं है।
+No profiles yet.	अभी कोई प्रोफ़ाइल नहीं है।
+No snippets yet. Built-in keys: ;date, ;time, ;now	अभी कोई स्निपेट नहीं है। अंतर्निहित कुंजियाँ: ;date, ;time, ;now
+Profile	प्रोफ़ाइल
+Profile is empty	प्रोफ़ाइल खाली है
+Profiles	प्रोफ़ाइल
+Save snippet: {}	स्निपेट सहेजें: {}
+Snippets	स्निपेट
+Text shortcuts expanded from Search	खोज से विस्तारित होने वाले टेक्स्ट शॉर्टकट
+The clipboard has no path or link.	क्लिपबोर्ड में कोई पथ या लिंक नहीं है।
+This profile is full.	यह प्रोफ़ाइल भरी हुई है।
+Type ;key = text in Search to add one	जोड़ने के लिए खोज में ;key = text लिखें
+Type profile new <name> in Search to create one	बनाने के लिए खोज में profile new <name> लिखें
+Workspace profiles	वर्कस्पेस प्रोफ़ाइल
+Your snippets	आपके स्निपेट
+{} / {} opened	{} / {} खुले
+{} items	{} आइटम

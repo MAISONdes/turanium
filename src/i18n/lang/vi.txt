@@ -729,3 +729,28 @@ Unmute	Unmute
 Volume {}%	Volume {}%
 Volume {}% (muted)	Volume {}% (muted)
 This can't be opened as administrator	This can't be opened as administrator
+1 item	1 mục
+Add to {}: {}	Thêm vào {}: {}
+Already in this profile.	Đã có trong hồ sơ này.
+Click × to remove a snippet. Type ;key = text in Search to add or replace one.	Nhấp × để xóa. Gõ ;key = text trong Tìm kiếm để thêm hoặc thay thế.
+Copy a path, folder or link, then press Paste link to add it to this profile.	Sao chép đường dẫn, thư mục hoặc liên kết rồi nhấn Dán liên kết để thêm vào hồ sơ này.
+Create profile: {}	Tạo hồ sơ: {}
+Empty	Trống
+Groups of apps, folders and links to open together	Nhóm ứng dụng, thư mục và liên kết mở cùng lúc
+No items in this profile yet.	Chưa có mục nào trong hồ sơ này.
+No profiles yet.	Chưa có hồ sơ nào.
+No snippets yet. Built-in keys: ;date, ;time, ;now	Chưa có đoạn văn tắt nào. Khóa có sẵn: ;date, ;time, ;now
+Profile	Hồ sơ
+Profile is empty	Hồ sơ trống
+Profiles	Hồ sơ
+Save snippet: {}	Lưu đoạn tắt: {}
+Snippets	Đoạn văn tắt
+Text shortcuts expanded from Search	Phím tắt văn bản mở rộng từ Tìm kiếm
+The clipboard has no path or link.	Bảng nhớ tạm không có đường dẫn hay liên kết nào.
+This profile is full.	Hồ sơ này đã đầy.
+Type ;key = text in Search to add one	Gõ ;key = text trong Tìm kiếm để thêm
+Type profile new <name> in Search to create one	Gõ profile new <tên> trong Tìm kiếm để tạo
+Workspace profiles	Hồ sơ không gian làm việc
+Your snippets	Đoạn văn tắt của bạn
+{} / {} opened	Đã mở {} / {}
+{} items	{} mục

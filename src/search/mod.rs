@@ -8,8 +8,10 @@ pub mod index;
 pub mod pages;
 pub mod panel;
 pub mod pathopen;
+pub mod profiles;
 pub mod recent;
 pub mod shell;
+pub mod snippets;
 pub mod url;
 
 use std::collections::HashMap;
@@ -61,6 +63,10 @@ pub enum Target {
     Answer(String),
     /// A typed quick command (volume, brightness, theme, note, task).
     Command(commands::Command),
+    /// A text snippet to paste or save.
+    Snippet(snippets::SnippetAction),
+    /// A workspace profile to open, create or extend.
+    Profile(profiles::ProfileAction),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -86,7 +92,7 @@ impl Found {
     /// as it is, "App", "Settings" and "Link" in the current language.
     pub fn shown_detail(&self) -> &str {
         match self.target {
-            Target::File(_) | Target::Command(_) => &self.detail,
+            Target::File(_) | Target::Command(_) | Target::Snippet(_) | Target::Profile(_) => &self.detail,
             _ => tr(&self.detail),
         }
     }
@@ -123,6 +129,12 @@ pub enum News {
     NoteAdded(crate::notes::Note),
     /// A task added from Search, so an already-loaded Todo tab reloads it.
     TodoAdded(crate::todo::Todo),
+    /// Outcome of saving a snippet from Search.
+    SnippetsSaved { ok: bool, list: Option<Vec<snippets::Snippet>> },
+    /// Outcome of creating a profile or adding an item from Search.
+    ProfilesSaved { ok: bool, list: Option<Vec<profiles::Profile>> },
+    /// Outcome of launching a workspace profile's items on a worker thread.
+    ProfileLaunched { name: String, opened: usize, total: usize },
 }
 
 /// Most results kept.
@@ -289,7 +301,7 @@ fn local_page(lang: Lang, query: &str) -> Option<&'static str> {
 /// The results for `query`, the best first. `files` are paths that already
 /// match, the newest first.
 pub fn rank(apps: &[AppItem], files: &[String], query: &str) -> Vec<Found> {
-    rank_with_in(apps, files, query, None, &commands::CommandState::default(), crate::i18n::current())
+    rank_all_in(apps, files, query, None, &commands::CommandState::default(), &[], &[], snippets::local_now(), crate::i18n::current())
 }
 
 /// Like `rank`, including background path suggestions and live command state.
@@ -300,12 +312,27 @@ pub fn rank_with(
     path: Option<&pathopen::PathListing>,
     state: &commands::CommandState,
 ) -> Vec<Found> {
-    rank_with_in(apps, files, query, path, state, crate::i18n::current())
+    rank_all_in(apps, files, query, path, state, &[], &[], snippets::local_now(), crate::i18n::current())
+}
+
+/// Like `rank_with`, including cached snippets, workspace profiles and local time.
+#[allow(clippy::too_many_arguments)]
+pub fn rank_all(
+    apps: &[AppItem],
+    files: &[String],
+    query: &str,
+    path: Option<&pathopen::PathListing>,
+    state: &commands::CommandState,
+    user_snippets: &[snippets::Snippet],
+    user_profiles: &[profiles::Profile],
+    now: snippets::LocalDateTime,
+) -> Vec<Found> {
+    rank_all_in(apps, files, query, path, state, user_snippets, user_profiles, now, crate::i18n::current())
 }
 
 #[cfg(test)]
 fn rank_in(apps: &[AppItem], files: &[String], query: &str, lang: Lang) -> Vec<Found> {
-    rank_with_in(apps, files, query, None, &commands::CommandState::default(), lang)
+    rank_all_in(apps, files, query, None, &commands::CommandState::default(), &[], &[], snippets::local_now(), lang)
 }
 
 fn path_rows(pq: &pathopen::PathQuery, listing: Option<&pathopen::PathListing>) -> Vec<Found> {
@@ -326,20 +353,32 @@ fn path_rows(pq: &pathopen::PathQuery, listing: Option<&pathopen::PathListing>) 
     out
 }
 
-fn rank_with_in(
+#[allow(clippy::too_many_arguments)]
+fn rank_all_in(
     apps: &[AppItem],
     files: &[String],
     query: &str,
     path: Option<&pathopen::PathListing>,
     state: &commands::CommandState,
+    user_snippets: &[snippets::Snippet],
+    user_profiles: &[profiles::Profile],
+    now: snippets::LocalDateTime,
     lang: Lang,
 ) -> Vec<Found> {
     let query = query.trim();
     if query.is_empty() {
         return Vec::new();
     }
+    if let Some(snip_rows) = snippets::rows(query, user_snippets, now) {
+        return snip_rows;
+    }
     if let Some(pq) = pathopen::parse(query) {
         return path_rows(&pq, path);
+    }
+    let prof_query = profiles::parse_query(query);
+    let prof_rows = profiles::rows(query, user_profiles, apps);
+    if matches!(prof_query, Some(profiles::ProfileQuery::Create(_) | profiles::ProfileQuery::AddItem { .. })) {
+        return prof_rows;
     }
     let of_apps = apps.iter().filter_map(|a| {
         let s = score(&a.name, query)?;
@@ -387,7 +426,7 @@ fn rank_with_in(
             .collect()
     };
     let web = Found { name: trf("Search the web for “{}”", &[&query]), detail: String::new(), target: Target::Web(query.into()) };
-    link.into_iter().chain(answer).chain(body).chain([web]).collect()
+    prof_rows.into_iter().chain(link).chain(answer).chain(body).chain([web]).collect()
 }
 
 #[cfg(test)]
@@ -676,5 +715,37 @@ mod tests {
         // Two-letter prefixes never surface commands.
         let r = rank_with(&[], &[], "ko", None, &state);
         assert!(r.iter().all(|f| !matches!(f.target, Target::Command(_))));
+    }
+
+    #[test]
+    fn snippets_and_profiles_rank_without_polluting_each_other() {
+        let now = snippets::LocalDateTime { year: 2026, month: 12, day: 16, hour: 10, minute: 15 };
+        let user_snips = vec![snippets::Snippet { key: ";imza".into(), text: "Saygılarımla,\nAli".into() }];
+        let user_profs = vec![profiles::Profile {
+            name: "Kodlama".into(),
+            items: vec![profiles::ProfileItem { target: "https://github.com".into(), label: String::new() }],
+        }];
+        let apps = [app("Terminal")];
+
+        // `;` queries return only snippet rows and never a web search row.
+        // (";im" would also find ";time", which contains "im".)
+        let r = rank_all(&apps, &[], ";imz", None, &commands::CommandState::default(), &user_snips, &user_profs, now);
+        assert_eq!(r.iter().map(|f| f.name.clone()).collect::<Vec<_>>(), vec![";imza".to_string()]);
+        assert_eq!(r[0].shown_detail(), "Saygılarımla, ⏎ Ali");
+        assert!(r.iter().all(|f| !matches!(f.target, Target::Web(_))));
+
+        // Profile list/filter sits ahead of web search.
+        let r = rank_all(&apps, &[], "profil kod", None, &commands::CommandState::default(), &user_snips, &user_profs, now);
+        assert_eq!(r[0].target, Target::Profile(profiles::ProfileAction::Launch("Kodlama".into())));
+        assert_eq!(r[0].shown_detail(), "1 item");
+
+        // Profile create and add omit web search rows.
+        let r = rank_all(&apps, &[], "profil yeni iş", None, &commands::CommandState::default(), &user_snips, &user_profs, now);
+        assert_eq!(r.len(), 1);
+        assert_eq!(r[0].target, Target::Profile(profiles::ProfileAction::Create("iş".into())));
+
+        let r = rank_all(&apps, &[], r"profil kodlama + C:\x", None, &commands::CommandState::default(), &user_snips, &user_profs, now);
+        assert_eq!(r.len(), 1);
+        assert!(matches!(r[0].target, Target::Profile(profiles::ProfileAction::AddItem { .. })));
     }
 }

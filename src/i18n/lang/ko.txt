@@ -729,3 +729,28 @@ Unmute	Unmute
 Volume {}%	Volume {}%
 Volume {}% (muted)	Volume {}% (muted)
 This can't be opened as administrator	This can't be opened as administrator
+1 item	1개 항목
+Add to {}: {}	{}에 추가: {}
+Already in this profile.	이미 이 프로필에 있습니다.
+Click × to remove a snippet. Type ;key = text in Search to add or replace one.	삭제하려면 ×를 클릭하세요. 추가하거나 변경하려면 검색에서 ;key = text를 입력하세요.
+Copy a path, folder or link, then press Paste link to add it to this profile.	경로, 폴더 또는 링크를 복사한 다음 링크 붙여넣기를 눌러 이 프로필에 추가하세요.
+Create profile: {}	프로필 만들기: {}
+Empty	비어 있음
+Groups of apps, folders and links to open together	함께 여는 앱, 폴더 및 링크 그룹
+No items in this profile yet.	이 프로필에 아직 항목이 없습니다.
+No profiles yet.	아직 프로필이 없습니다.
+No snippets yet. Built-in keys: ;date, ;time, ;now	아직 스니펫이 없습니다. 기본 키: ;date, ;time, ;now
+Profile	프로필
+Profile is empty	프로필이 비어 있습니다
+Profiles	프로필
+Save snippet: {}	스니펫 저장: {}
+Snippets	스니펫
+Text shortcuts expanded from Search	검색에서 확장되는 텍스트 단축키
+The clipboard has no path or link.	클립보드에 경로 또는 링크가 없습니다.
+This profile is full.	이 프로필이 가득 찼습니다.
+Type ;key = text in Search to add one	추가하려면 검색에서 ;key = text를 입력하세요
+Type profile new <name> in Search to create one	만들려면 검색에서 profile new <name>을 입력하세요
+Workspace profiles	작업 공간 프로필
+Your snippets	내 스니펫
+{} / {} opened	{} / {}개 열림
+{} items	{}개 항목

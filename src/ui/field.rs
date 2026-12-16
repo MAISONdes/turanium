@@ -7,7 +7,9 @@ use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, SetForeground
 use crate::layout::RectF;
 use crate::ui::painter::{Painter, TextStyle};
 
-pub const MAX_TEXT: usize = 64;
+/// Room for a typed path or a snippet's text (`;key = text`); the field
+/// scrolls sideways, so a long line still shows its end.
+pub const MAX_TEXT: usize = 1000;
 /// What Windows types for Ctrl+A.
 const CTRL_A: char = '\u{1}';
 const CARET_H: f32 = 14.0;

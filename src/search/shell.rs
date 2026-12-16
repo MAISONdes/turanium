@@ -19,7 +19,7 @@ use super::{AppItem, News, Target};
 use crate::events::{AppEvent, EventSender};
 use crate::log;
 use crate::taskbar::icons::icon_pixels;
-use crate::taskbar::pins::{program_of_app, valid_app_id};
+use crate::taskbar::pins::{launch_app, program_of_app, valid_app_id};
 
 enum Ask {
     Apps,
@@ -213,6 +213,49 @@ fn shell_execute_admin_once(target: &str) -> AdminOutcome {
         Err(e) => {
             log::debug(&format!("runas failed for {target}: {e}"));
             AdminOutcome::Failed
+        }
+    }
+}
+
+/// Opens a file, folder, program, URL or `shell:AppsFolder\<id>` via
+/// `ShellExecuteExW` without UI error popups. Call from a worker thread.
+pub fn open_target(target: &str) -> bool {
+    let target = target.trim();
+    if target.is_empty() || target.chars().any(char::is_control) {
+        return false;
+    }
+    unsafe {
+        let _ = AllowSetForegroundWindow(ASFW_ANY);
+    }
+    if let Some(head) = target.get(..APPS_FOLDER_PREFIX.len())
+        && head.eq_ignore_ascii_case(APPS_FOLDER_PREFIX)
+    {
+        let id = &target[APPS_FOLDER_PREFIX.len()..];
+        if !valid_app_id(id) {
+            log::debug(&format!("invalid app id skipped: {target}"));
+            return false;
+        }
+        let ok = launch_app(id);
+        if !ok {
+            log::debug(&format!("opening app failed: {target}"));
+        }
+        return ok;
+    }
+    let file = HSTRING::from(target);
+    let mut sei = SHELLEXECUTEINFOW {
+        cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,
+        // Keep the call synchronous so launching does not drop when the worker thread exits.
+        fMask: SEE_MASK_FLAG_NO_UI | SEE_MASK_NOASYNC,
+        lpVerb: w!("open"),
+        lpFile: PCWSTR(file.as_ptr()),
+        nShow: SW_SHOWNORMAL.0,
+        ..Default::default()
+    };
+    match unsafe { ShellExecuteExW(&mut sei) } {
+        Ok(()) => true,
+        Err(e) => {
+            log::debug(&format!("opening target failed ({target}): {e}"));
+            false
         }
     }
 }

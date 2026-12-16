@@ -729,3 +729,28 @@ Unmute	Unmute
 Volume {}%	Volume {}%
 Volume {}% (muted)	Volume {}% (muted)
 This can't be opened as administrator	This can't be opened as administrator
+1 item	1 элемент
+Add to {}: {}	Добавить в {}: {}
+Already in this profile.	Уже есть в этом профиле.
+Click × to remove a snippet. Type ;key = text in Search to add or replace one.	Нажмите ×, чтобы удалить. Введите ;ключ = текст в Поиске, чтобы добавить или заменить.
+Copy a path, folder or link, then press Paste link to add it to this profile.	Скопируйте путь, папку или ссылку и нажмите «Вставить ссылку», чтобы добавить в профиль.
+Create profile: {}	Создать профиль: {}
+Empty	Пусто
+Groups of apps, folders and links to open together	Группы приложений, папок и ссылок для совместного открытия
+No items in this profile yet.	В этом профиле пока нет элементов.
+No profiles yet.	Профилей пока нет.
+No snippets yet. Built-in keys: ;date, ;time, ;now	Фрагментов пока нет. Встроенные ключи: ;date, ;time, ;now
+Profile	Профиль
+Profile is empty	Профиль пуст
+Profiles	Профили
+Save snippet: {}	Сохранить фрагмент: {}
+Snippets	Фрагменты
+Text shortcuts expanded from Search	Текстовые сокращения, раскрываемые из Поиска
+The clipboard has no path or link.	В буфере обмена нет пути или ссылки.
+This profile is full.	Этот профиль заполнен.
+Type ;key = text in Search to add one	Введите ;ключ = текст в Поиске, чтобы добавить
+Type profile new <name> in Search to create one	Введите profile new <имя> в Поиске, чтобы создать
+Workspace profiles	Рабочие профили
+Your snippets	Ваши фрагменты
+{} / {} opened	Открыто {} из {}
+{} items	Элементов: {}

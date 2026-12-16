@@ -729,3 +729,28 @@ Unmute	Sesi aç
 Volume {}%	Ses %{}
 Volume {}% (muted)	Ses %{} (sessiz)
 This can't be opened as administrator	Bu yönetici olarak açılamaz
+1 item	1 öğe
+Add to {}: {}	{} profiline ekle: {}
+Already in this profile.	Bu profilde zaten var.
+Click × to remove a snippet. Type ;key = text in Search to add or replace one.	Silmek için × düğmesine tıklayın. Eklemek veya değiştirmek için Arama'da ;anahtar = metin yazın.
+Copy a path, folder or link, then press Paste link to add it to this profile.	Bu profile eklemek için bir yol, klasör veya bağlantı kopyalayıp “Bağlantıyı yapıştır” düğmesine basın.
+Create profile: {}	Profil oluştur: {}
+Empty	Boş
+Groups of apps, folders and links to open together	Birlikte açılan uygulama, klasör ve bağlantı grupları
+No items in this profile yet.	Bu profilde henüz öğe yok.
+No profiles yet.	Henüz profil yok.
+No snippets yet. Built-in keys: ;date, ;time, ;now	Henüz kısaltma yok. Yerleşik anahtarlar: ;tarih, ;saat, ;tarihsaat
+Profile	Profil
+Profile is empty	Profil boş
+Profiles	Profiller
+Save snippet: {}	Kısaltmayı kaydet: {}
+Snippets	Kısaltmalar
+Text shortcuts expanded from Search	Arama'dan genişletilen metin kısaltmaları
+The clipboard has no path or link.	Panoda geçerli bir yol veya bağlantı yok.
+This profile is full.	Bu profil dolu.
+Type ;key = text in Search to add one	Eklemek için Arama'da ;anahtar = metin yazın
+Type profile new <name> in Search to create one	Oluşturmak için Arama'da profil yeni <ad> yazın
+Workspace profiles	Çalışma alanı profilleri
+Your snippets	Kısaltmalarınız
+{} / {} opened	{} / {} açıldı
+{} items	{} öğe

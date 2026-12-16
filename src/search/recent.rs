@@ -40,7 +40,7 @@ impl Entry {
             Target::File(path) => (Kind::File, path.as_str()),
             Target::Web(words) => (Kind::Web, words.as_str()),
             Target::Link(url) => (Kind::Link, url.as_str()),
-            Target::Answer(_) | Target::Command(_) => return None,
+            Target::Answer(_) | Target::Command(_) | Target::Snippet(_) | Target::Profile(_) => return None,
         };
         Some(Entry { kind, name: f.name.clone(), detail: f.detail.clone(), what: what.into() })
     }
@@ -92,7 +92,7 @@ impl Recent {
     }
 
     pub fn add(&mut self, f: &Found) {
-        if matches!(f.target, Target::Answer(_) | Target::Command(_)) {
+        if matches!(f.target, Target::Answer(_) | Target::Command(_) | Target::Snippet(_) | Target::Profile(_)) {
             return;
         }
         self.set(with(&self.list, f));

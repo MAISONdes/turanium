@@ -729,3 +729,28 @@ Unmute	Unmute
 Volume {}%	Volume {}%
 Volume {}% (muted)	Volume {}% (muted)
 This can't be opened as administrator	This can't be opened as administrator
+1 item	1 item
+Add to {}: {}	Adicionar a {}: {}
+Already in this profile.	Já está neste perfil.
+Click × to remove a snippet. Type ;key = text in Search to add or replace one.	Clique em × para remover. Digite ;chave = texto na Busca para adicionar ou substituir.
+Copy a path, folder or link, then press Paste link to add it to this profile.	Copie um caminho, pasta ou link e pressione Colar link para adicionar a este perfil.
+Create profile: {}	Criar perfil: {}
+Empty	Vazio
+Groups of apps, folders and links to open together	Grupos de apps, pastas e links para abrir juntos
+No items in this profile yet.	Nenhum item neste perfil ainda.
+No profiles yet.	Nenhum perfil ainda.
+No snippets yet. Built-in keys: ;date, ;time, ;now	Nenhum trecho ainda. Chaves integradas: ;date, ;time, ;now
+Profile	Perfil
+Profile is empty	O perfil está vazio
+Profiles	Perfis
+Save snippet: {}	Salvar trecho: {}
+Snippets	Trechos
+Text shortcuts expanded from Search	Atalhos de texto expandidos pela Busca
+The clipboard has no path or link.	A área de transferência não tem caminho ou link.
+This profile is full.	Este perfil está cheio.
+Type ;key = text in Search to add one	Digite ;chave = texto na Busca para adicionar
+Type profile new <name> in Search to create one	Digite profile new <nome> na Busca para criar
+Workspace profiles	Perfis de espaço de trabalho
+Your snippets	Seus trechos
+{} / {} opened	{} / {} abertos
+{} items	{} itens

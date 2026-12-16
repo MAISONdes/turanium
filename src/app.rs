@@ -87,6 +87,9 @@ const TIMER_KEYS: usize = 10;
 /// A second look at the work area: Windows can finish moving it a little later.
 const TIMER_AREA: usize = 13;
 const AREA_AGAIN_MS: u32 = 400;
+/// Short wait after closing Search so focus returns to the previous app before Ctrl+V.
+const TIMER_PASTE: usize = 14;
+const PASTE_WAIT_MS: u32 = 100;
 /// Room between a bar along the top and the island below it (DIP): more
 /// than a dock grows under the pointer.
 const BAR_CLEAR_DIP: f32 = 6.0;
@@ -1107,6 +1110,7 @@ impl App {
         self.waiting.extend(self.popups.clear());
         unsafe {
             let _ = KillTimer(Some(self.hwnd()), TIMER_POPUP);
+            let _ = KillTimer(Some(self.hwnd()), TIMER_PASTE);
         }
         overlay::set_click_through(self.hwnd(), false);
         let _ = self.visual.set_content_opacity(0.0);
@@ -1313,6 +1317,12 @@ impl App {
             AppEvent::Run(cmd) => self.run_tray(cmd),
             AppEvent::OpenControls => self.open_controls(),
             AppEvent::CloseIsland => self.collapse(),
+            AppEvent::CloseAndPaste => {
+                self.collapse();
+                unsafe {
+                    SetTimer(Some(self.hwnd()), TIMER_PASTE, PASTE_WAIT_MS, None);
+                }
+            }
             AppEvent::Tool(n) => {
                 self.on_tool(&n);
                 self.route_to_panels(&AppEvent::Tool(n));
@@ -1958,6 +1968,22 @@ impl App {
                     let _ = KillTimer(Some(self.hwnd()), TIMER_SHOT);
                 }
                 self.take_shot(self.shot_whole);
+                Some(LRESULT(0))
+            }
+            WM_TIMER if wparam.0 == TIMER_PASTE => {
+                unsafe {
+                    let _ = KillTimer(Some(self.hwnd()), TIMER_PASTE);
+                }
+                if self.size != SizeClass::Expanded {
+                    let (fg, class) = crate::clipboard::watch::foreground();
+                    // Any window of ours (the dock too) is not where a snippet goes.
+                    let mut pid = 0u32;
+                    unsafe { windows::Win32::UI::WindowsAndMessaging::GetWindowThreadProcessId(fg, Some(&mut pid)) };
+                    let ours = fg == self.hwnd() || pid == std::process::id();
+                    if crate::clipboard::watch::should_paste(true, class.as_deref(), ours) {
+                        crate::clipboard::watch::send_paste();
+                    }
+                }
                 Some(LRESULT(0))
             }
             WM_TIMER if wparam.0 == TIMER_PREVIEW => {

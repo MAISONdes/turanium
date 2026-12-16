@@ -36,7 +36,11 @@ use windows::core::{BOOL, HSTRING, Interface, PCWSTR, Result, w};
 use super::apps::{self, AppsHit};
 use super::calendars::{self, CalHit, PROVIDERS};
 use super::edit::{toml_array, toml_string};
+use super::profiles::{self, ProfilesHit};
+use super::snippets::{self, SnippetsHit};
 use crate::calendar::feeds::{self, Check};
+use crate::search::profiles::{AddResult, Profile};
+use crate::search::snippets::Snippet;
 use super::model::{Control, Page, Row, cards, chosen_language, languages, pages, slider_toml, slider_value, toggle_panel};
 use super::widgets::{self, INSET, Look, Pointer, R_CARD, R_CONTROL, WHITE, faint, lit};
 use crate::config::{self, Config, Rgba, Theme};
@@ -52,7 +56,8 @@ const CLASS: PCWSTR = w!("FluxSettings");
 const START_W: f32 = 940.0;
 const START_H: f32 = 660.0;
 const MIN_W: f32 = 780.0;
-const MIN_H: f32 = 520.0;
+/// Tall enough for every page in the sidebar, which doesn't scroll.
+const MIN_H: f32 = 600.0;
 const SIDEBAR_W: f32 = 236.0;
 const PAD: f32 = 32.0;
 /// Where the page's title and the line under it sit.
@@ -68,9 +73,9 @@ const CARD_GAP: f32 = 18.0;
 const BOTTOM_ROOM: f32 = 28.0;
 const WHEEL_STEP: f32 = 60.0;
 /// The sidebar's pages: where the first is, how far apart, how tall.
-const NAV_TOP: f32 = 82.0;
-const NAV_STEP: f32 = 40.0;
-const NAV_H: f32 = 36.0;
+const NAV_TOP: f32 = 72.0;
+const NAV_STEP: f32 = 35.0;
+const NAV_H: f32 = 32.0;
 /// From the window's side to a sidebar line.
 const NAV_X: f32 = 8.0;
 /// A sidebar line's icon, and the accent bar of the chosen one.
@@ -112,6 +117,8 @@ enum Hit {
     InstallUpdate,
     Cal(CalHit),
     Apps(AppsHit),
+    Snippets(SnippetsHit),
+    Profiles(ProfilesHit),
 }
 
 /// Looks again while a calendar link is being checked.
@@ -151,6 +158,12 @@ struct View {
     provider: usize,
     /// What the last Paste link found wrong.
     apps_said: Option<&'static str>,
+    /// Saved snippets and workspace profiles shown on their pages.
+    snippets: Vec<Snippet>,
+    profiles: Vec<Profile>,
+    selected_profile: usize,
+    /// What the last Paste link on Profiles found wrong.
+    profile_said: Option<&'static str>,
     /// The mouse, for what lights up under it.
     ptr: Pointer,
     /// The client area in DIPs.
@@ -321,7 +334,22 @@ impl Win {
             content,
             surface,
             text: TextCache::default(),
-            view: View { pages: pages(), page: 0, cfg: read_config(), scroll: 0.0, drag: None, provider: 0, apps_said: None, ptr: Pointer::default(), size: (0.0, 0.0), flip: None },
+            view: View {
+                pages: pages(),
+                page: 0,
+                cfg: read_config(),
+                scroll: 0.0,
+                drag: None,
+                provider: 0,
+                apps_said: None,
+                snippets: read_snippets(),
+                profiles: read_profiles(),
+                selected_profile: 0,
+                profile_said: None,
+                ptr: Pointer::default(),
+                size: (0.0, 0.0),
+                flip: None,
+            },
             hits: Vec::new(),
             finger: None,
             tracking: false,
@@ -343,6 +371,9 @@ impl Win {
             WM_ACTIVATE => {
                 // Pick up edits made in the file or the island meanwhile.
                 self.view.cfg = read_config();
+                self.view.snippets = read_snippets();
+                self.view.profiles = read_profiles();
+                self.view.clamp_selected_profile();
                 self.redraw();
                 return None;
             }
@@ -546,6 +577,14 @@ impl Win {
                 self.view.page = i;
                 self.view.scroll = 0.0;
                 self.view.apps_said = None;
+                self.view.profile_said = None;
+                if self.view.pages[i].rows.iter().any(|r| matches!(r.control, Control::Snippets)) {
+                    self.view.snippets = read_snippets();
+                }
+                if self.view.pages[i].rows.iter().any(|r| matches!(r.control, Control::Profiles)) {
+                    self.view.profiles = read_profiles();
+                    self.view.clamp_selected_profile();
+                }
                 if self.view.pages[i].rows.iter().any(|r| matches!(r.control, Control::AiAdd)) {
                     // What was installed since is found too.
                     apps::look_again();
@@ -595,6 +634,8 @@ impl Win {
             }
             Hit::Cal(h) => self.on_calendar(h),
             Hit::Apps(h) => self.on_apps(h),
+            Hit::Snippets(h) => self.on_snippets(h),
+            Hit::Profiles(h) => self.on_profiles(h),
         }
         self.redraw();
     }
@@ -644,6 +685,77 @@ impl Win {
                 }
             }
             CalHit::Remove(i) => feeds::remove(i),
+        }
+    }
+
+    fn on_snippets(&mut self, h: SnippetsHit) {
+        match h {
+            SnippetsHit::Remove(i) => {
+                if i < self.view.snippets.len() {
+                    self.view.snippets.remove(i);
+                    let path = config::data_dir().join("snippets.json");
+                    if let Err(e) = crate::search::snippets::save(&path, &self.view.snippets) {
+                        log::debug(&format!("saving snippets failed: {e}"));
+                    }
+                }
+            }
+        }
+    }
+
+    fn on_profiles(&mut self, h: ProfilesHit) {
+        let save_profiles = |list: &[Profile]| {
+            let path = config::data_dir().join("profiles.json");
+            if let Err(e) = crate::search::profiles::save(&path, list) {
+                log::debug(&format!("saving profiles failed: {e}"));
+            }
+        };
+        match h {
+            ProfilesHit::Select(i) => {
+                self.view.selected_profile = i;
+                self.view.clamp_selected_profile();
+                self.view.profile_said = None;
+            }
+            ProfilesHit::RemoveProfile(i) => {
+                if i < self.view.profiles.len() {
+                    self.view.profiles.remove(i);
+                    // Removing one before the selected profile keeps the same one selected.
+                    if i < self.view.selected_profile {
+                        self.view.selected_profile -= 1;
+                    }
+                    self.view.clamp_selected_profile();
+                    self.view.profile_said = None;
+                    save_profiles(&self.view.profiles);
+                }
+            }
+            ProfilesHit::RemoveItem(pi, ii) => {
+                if let Some(p) = self.view.profiles.get_mut(pi)
+                    && ii < p.items.len()
+                {
+                    p.items.remove(ii);
+                    self.view.profile_said = None;
+                    save_profiles(&self.view.profiles);
+                }
+            }
+            ProfilesHit::Paste => {
+                let Some(name) = self.view.profiles.get(self.view.selected_profile).map(|p| p.name.clone()) else {
+                    return;
+                };
+                // Only on a press: the clipboard is read once and not kept.
+                let text = crate::clipboard::watch::read_text(self.hwnd).unwrap_or_default();
+                let Some(item) = crate::search::profiles::item_from_paste(&text) else {
+                    self.view.profile_said = Some(k!("The clipboard has no path or link."));
+                    return;
+                };
+                match crate::search::profiles::add_item_in(&mut self.view.profiles, &name, item) {
+                    AddResult::Added => {
+                        self.view.profile_said = None;
+                        save_profiles(&self.view.profiles);
+                    }
+                    AddResult::AlreadyPresent => self.view.profile_said = Some(k!("Already in this profile.")),
+                    AddResult::Full => self.view.profile_said = Some(k!("This profile is full.")),
+                    AddResult::NotFound | AddResult::Invalid => self.view.profile_said = Some(k!("The clipboard has no path or link.")),
+                }
+            }
         }
     }
 
@@ -731,8 +843,16 @@ impl View {
         nav_item(p, r, self.ptr.look(r), on, page.colour, page.glyph, tr(page.title));
     }
 
+    fn clamp_selected_profile(&mut self) {
+        self.selected_profile = self.selected_profile.min(self.profiles.len().saturating_sub(1));
+    }
+
     fn row_height(&self, r: &Row) -> f32 {
-        row_height(r, self.content_w(), &self.cfg)
+        match r.control {
+            Control::Snippets => snippets::height(self.snippets.len()),
+            Control::Profiles => profiles::height(&self.profiles, self.selected_profile, self.content_w()),
+            _ => row_height(r, self.content_w(), &self.cfg),
+        }
     }
 
     /// How wide the page's cards are.
@@ -897,6 +1017,16 @@ impl View {
                     _ => apps::draw_player(p, &self.ptr, r, &self.cfg, &mut got),
                 }
                 hits.extend(got.into_iter().map(|(r, h)| (r, Hit::Apps(h))));
+            }
+            Control::Snippets => {
+                let mut got = Vec::new();
+                snippets::draw(p, &self.ptr, r, &self.snippets, &mut got);
+                hits.extend(got.into_iter().map(|(r, h)| (r, Hit::Snippets(h))));
+            }
+            Control::Profiles => {
+                let mut got = Vec::new();
+                profiles::draw(p, &self.ptr, r, &self.profiles, self.selected_profile, self.profile_said.map(tr), &mut got);
+                hits.extend(got.into_iter().map(|(r, h)| (r, Hit::Profiles(h))));
             }
         }
     }
@@ -1220,6 +1350,14 @@ fn read_config() -> Config {
     config::parse(&text).unwrap_or_default()
 }
 
+fn read_snippets() -> Vec<Snippet> {
+    crate::search::snippets::load(&config::data_dir().join("snippets.json"))
+}
+
+fn read_profiles() -> Vec<Profile> {
+    crate::search::profiles::load(&config::data_dir().join("profiles.json"))
+}
+
 fn shell_open(path: &str) {
     unsafe {
         ShellExecuteW(None, w!("open"), &HSTRING::from(path), None, None, SW_SHOWNORMAL);
@@ -1260,7 +1398,22 @@ mod tests {
     fn view(title: &str, ptr: Pointer) -> View {
         let pages = pages();
         let page = pages.iter().position(|p| p.title == title).expect("page");
-        let mut v = View { pages, page, cfg: Config::default(), scroll: 0.0, drag: None, provider: 0, apps_said: None, ptr, size: (W, H), flip: None };
+        let mut v = View {
+            pages,
+            page,
+            cfg: Config::default(),
+            scroll: 0.0,
+            drag: None,
+            provider: 0,
+            apps_said: None,
+            snippets: Vec::new(),
+            profiles: Vec::new(),
+            selected_profile: 0,
+            profile_said: None,
+            ptr,
+            size: (W, H),
+            flip: None,
+        };
         v.clamp_scroll();
         v
     }
@@ -1327,6 +1480,41 @@ mod tests {
     #[ignore = "pictures to look at"]
     fn picture_settings_about() {
         drawn("settings-about", &view("Data & about", Pointer::default()));
+    }
+
+    #[test]
+    #[ignore = "pictures to look at"]
+    fn picture_settings_snippets() {
+        let mut v = view("Snippets", Pointer::default());
+        v.snippets = vec![
+            Snippet { key: ";imza".into(), text: "Saygılarımla,\nÖrnek Kullanıcı".into() },
+            Snippet { key: ";mail".into(), text: "ornek@example.com".into() },
+            Snippet { key: ";uzun".into(), text: "Bu çok uzun bir örnek kısaltma metnidir ve önizleme satırında düzgünce kesilmelidir.".into() },
+        ];
+        drawn("settings-snippets", &v);
+    }
+
+    #[test]
+    #[ignore = "pictures to look at"]
+    fn picture_settings_profiles() {
+        use crate::search::profiles::ProfileItem;
+        let mut v = view("Profiles", Pointer::default());
+        v.profiles = vec![
+            Profile {
+                name: "Kodlama".into(),
+                items: vec![
+                    ProfileItem { target: r"shell:AppsFolder\Microsoft.WindowsTerminal_8wekyb3d8bbwe!App".into(), label: "Terminal".into() },
+                    ProfileItem { target: "https://github.com".into(), label: String::new() },
+                    ProfileItem { target: r"D:\Demo\Projects".into(), label: String::new() },
+                ],
+            },
+            Profile {
+                name: "Toplantı".into(),
+                items: vec![ProfileItem { target: "https://meet.example.com".into(), label: String::new() }],
+            },
+        ];
+        v.profile_said = Some("The clipboard has no path or link.");
+        drawn("settings-profiles", &v);
     }
 
     #[test]

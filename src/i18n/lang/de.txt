@@ -729,3 +729,28 @@ Unmute	Unmute
 Volume {}%	Volume {}%
 Volume {}% (muted)	Volume {}% (muted)
 This can't be opened as administrator	This can't be opened as administrator
+1 item	1 Element
+Add to {}: {}	Zu {} hinzufügen: {}
+Already in this profile.	Bereits in diesem Profil.
+Click × to remove a snippet. Type ;key = text in Search to add or replace one.	Auf × klicken zum Entfernen. In der Suche ;kürzel = text eingeben zum Hinzufügen oder Ersetzen.
+Copy a path, folder or link, then press Paste link to add it to this profile.	Pfad, Ordner oder Link kopieren und dann auf „Link einfügen“ klicken.
+Create profile: {}	Profil erstellen: {}
+Empty	Leer
+Groups of apps, folders and links to open together	Gruppen aus Apps, Ordnern und Links zum gemeinsamen Öffnen
+No items in this profile yet.	Noch keine Elemente in diesem Profil.
+No profiles yet.	Noch keine Profile.
+No snippets yet. Built-in keys: ;date, ;time, ;now	Noch keine Textbausteine. Integrierte Kürzel: ;date, ;time, ;now
+Profile	Profil
+Profile is empty	Profil ist leer
+Profiles	Profile
+Save snippet: {}	Textbaustein speichern: {}
+Snippets	Textbausteine
+Text shortcuts expanded from Search	Textbausteine aus der Suche einfügen
+The clipboard has no path or link.	Die Zwischenablage enthält keinen Pfad und keinen Link.
+This profile is full.	Dieses Profil ist voll.
+Type ;key = text in Search to add one	In der Suche ;kürzel = text eingeben zum Hinzufügen
+Type profile new <name> in Search to create one	In der Suche profile new <name> eingeben zum Erstellen
+Workspace profiles	Arbeitsbereich-Profile
+Your snippets	Ihre Textbausteine
+{} / {} opened	{} / {} geöffnet
+{} items	{} Elemente

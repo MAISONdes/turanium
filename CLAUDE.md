@@ -31,10 +31,14 @@ under `legacy/flux-slint` and not built). What differs from upstream:
 - **Search extras** (`src/search/`): direct URL opening (`url.rs`), typed
   local/UNC path opening and `Tab` completion (`pathopen.rs`), `Ctrl+Shift+Enter`
   elevation via `ShellExecuteExW` `runas` with `wt.exe` fallback for Windows
-  Terminal (`shell.rs`), and bilingual (English/Turkish) typed commands for
-  volume, brightness, Windows theme, notes and tasks (`commands.rs`). Directory
-  listings, UAC launches, COM/WMI/registry work and note/task writes run off the
-  UI thread and answer through `AppEvent::Search`.
+  Terminal (`shell.rs`), bilingual (English/Turkish) typed commands for volume,
+  brightness, Windows theme, notes and tasks (`commands.rs`), `;`-prefixed text
+  snippets with built-in dynamic date/time keys (`snippets.rs`, `data\snippets.json`,
+  Settings page `settings/snippets.rs`), and workspace profiles that launch groups
+  of apps, files, folders and URLs sequentially (`profiles.rs`, `data\profiles.json`,
+  Settings page `settings/profiles.rs`). Directory listings, UAC launches,
+  COM/WMI/registry work, profile launches and note/task/snippet/profile writes run
+  off the UI thread and answer through `AppEvent::Search`.
 - `core.autocrlf` is off in this repository, so files keep CRLF or LF as they
   came. Check `git diff --ignore-cr-at-eol` when a diff looks too big.
 

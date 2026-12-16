@@ -729,3 +729,28 @@ Unmute	Unmute
 Volume {}%	Volume {}%
 Volume {}% (muted)	Volume {}% (muted)
 This can't be opened as administrator	This can't be opened as administrator
+1 item	1 elemento
+Add to {}: {}	Añadir a {}: {}
+Already in this profile.	Ya está en este perfil.
+Click × to remove a snippet. Type ;key = text in Search to add or replace one.	Haz clic en × para eliminar. Escribe ;clave = texto en Buscar para añadir o reemplazar.
+Copy a path, folder or link, then press Paste link to add it to this profile.	Copia una ruta, carpeta o enlace y pulsa Pegar enlace para añadirlo a este perfil.
+Create profile: {}	Crear perfil: {}
+Empty	Vacío
+Groups of apps, folders and links to open together	Grupos de aplicaciones, carpetas y enlaces para abrir juntos
+No items in this profile yet.	Aún no hay elementos en este perfil.
+No profiles yet.	Aún no hay perfiles.
+No snippets yet. Built-in keys: ;date, ;time, ;now	Aún no hay fragmentos. Claves integradas: ;date, ;time, ;now
+Profile	Perfil
+Profile is empty	El perfil está vacío
+Profiles	Perfiles
+Save snippet: {}	Guardar fragmento: {}
+Snippets	Fragmentos
+Text shortcuts expanded from Search	Atajos de texto expandidos desde Buscar
+The clipboard has no path or link.	El portapapeles no contiene ninguna ruta ni enlace.
+This profile is full.	Este perfil está lleno.
+Type ;key = text in Search to add one	Escribe ;clave = texto en Buscar para añadir uno
+Type profile new <name> in Search to create one	Escribe profile new <nombre> en Buscar para crear uno
+Workspace profiles	Perfiles de espacio de trabajo
+Your snippets	Tus fragmentos
+{} / {} opened	{} / {} abiertos
+{} items	{} elementos

@@ -56,7 +56,7 @@ pub fn load<T: DeserializeOwned + Default>(file: &Path) -> T {
     })
 }
 
-pub fn save<T: Serialize>(file: &Path, v: &T) -> io::Result<()> {
+pub fn save<T: Serialize + ?Sized>(file: &Path, v: &T) -> io::Result<()> {
     write(file, serde_json::to_vec(v)?)
 }
 
