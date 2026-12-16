@@ -6,7 +6,7 @@ use super::{Found, Target, fold};
 use crate::config::WindowKeys;
 use crate::controls::audio::Audio;
 use crate::controls::display::Display;
-pub use crate::controls::theme::{light_from_dword, read_light_theme, set_light_theme};
+pub use crate::controls::theme::{read_light_theme, set_light_theme};
 use crate::i18n::{tr, trf};
 use crate::widgets::timer::{MAX_MINUTES, MIN_MINUTES, TimerKind};
 use crate::window::arrange;
@@ -447,6 +447,7 @@ mod tests {
     use super::CommandQuery::*;
     use super::ThemeReq::*;
     use super::*;
+    use crate::controls::theme::light_from_dword;
 
     #[test]
     fn audio_and_mute_keywords_match_in_english_and_turkish() {
