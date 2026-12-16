@@ -754,3 +754,16 @@ Workspace profiles	작업 공간 프로필
 Your snippets	내 스니펫
 {} / {} opened	{} / {}개 열림
 {} items	{}개 항목
+Break	휴식
+Break finished	휴식 종료
+Break time	휴식 시간
+Dark mode	다크 모드
+Focus	집중
+Focus finished	집중 종료
+Focus time	집중 시간
+Minutes for each focus session in the Widgets tab	위젯 탭의 각 집중 세션 시간(분)
+Minutes for the break after a focus session	집중 세션 후 휴식 시간(분)
+Ready to focus	집중 준비 완료
+Start break: {} min	휴식 시작: {}분
+Start focus: {} min	집중 시작: {}분
+{} min break started	{}분 휴식이 시작되었습니다

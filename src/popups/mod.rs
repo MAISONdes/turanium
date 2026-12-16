@@ -28,6 +28,10 @@ pub enum PopupKind {
     Error(String),
     /// The Widgets tab's timer ran out.
     Timer { minutes: u32 },
+    /// A focus session ended and its break started automatically.
+    FocusDone { break_minutes: u32 },
+    /// A focus break ended.
+    BreakDone,
     /// A reminder from the Calendar tab.
     Reminder { what: String, when: String },
     /// `aumid`: the app it came from, opened by a click (empty: unknown).
@@ -46,7 +50,7 @@ impl PopupKind {
     fn duration(&self, configured: u64) -> u64 {
         match self {
             PopupKind::Error(_) => ERROR_MS,
-            PopupKind::Timer { .. } => TIMER_MS,
+            PopupKind::Timer { .. } | PopupKind::FocusDone { .. } | PopupKind::BreakDone => TIMER_MS,
             PopupKind::Reminder { .. } => REMINDER_MS,
             PopupKind::Bluetooth { .. } | PopupKind::BluetoothGone { .. } | PopupKind::Wifi { .. } | PopupKind::Notification { .. } | PopupKind::Note { .. } => LONG_MS,
             _ => configured,
@@ -57,7 +61,16 @@ impl PopupKind {
     pub fn size(&self) -> SizeClass {
         match self {
             PopupKind::Volume { .. } | PopupKind::Brightness(_) | PopupKind::Mic(_) | PopupKind::Caps(_) => SizeClass::Level,
-            PopupKind::Bluetooth { .. } | PopupKind::BluetoothGone { .. } | PopupKind::Wifi { .. } | PopupKind::Error(_) | PopupKind::Timer { .. } | PopupKind::Reminder { .. } | PopupKind::Notification { .. } | PopupKind::Note { .. } => {
+            PopupKind::Bluetooth { .. }
+            | PopupKind::BluetoothGone { .. }
+            | PopupKind::Wifi { .. }
+            | PopupKind::Error(_)
+            | PopupKind::Timer { .. }
+            | PopupKind::FocusDone { .. }
+            | PopupKind::BreakDone
+            | PopupKind::Reminder { .. }
+            | PopupKind::Notification { .. }
+            | PopupKind::Note { .. } => {
                 SizeClass::Popup
             },
         }
@@ -69,8 +82,9 @@ impl PopupKind {
     }
 
     /// Waits until it can be seen, when the island is hidden or open.
+    /// A focus or break ending often comes during a fullscreen app.
     pub fn can_wait(&self) -> bool {
-        matches!(self, PopupKind::Reminder { .. })
+        matches!(self, PopupKind::Reminder { .. } | PopupKind::FocusDone { .. } | PopupKind::BreakDone)
     }
 
     /// `other` takes its place; two reminders both show.
@@ -180,6 +194,8 @@ pub fn popup_content(k: &PopupKind) -> PopupContent {
         }
         PopupKind::Error(msg) => ('\u{E783}', tr("Settings error").into(), msg.clone(), None),
         PopupKind::Timer { minutes } => ('\u{E916}', tr("Time's up").into(), trf("Your {} minute timer", &[minutes]), None),
+        PopupKind::FocusDone { break_minutes } => ('\u{E916}', tr("Focus finished").into(), trf("{} min break started", &[break_minutes]), None),
+        PopupKind::BreakDone => ('\u{E916}', tr("Break finished").into(), tr("Ready to focus").into(), None),
         PopupKind::Reminder { what, when } => ('\u{E787}', what.clone(), when.clone(), None),
         PopupKind::Notification { app, title, .. } => ('\u{EA8F}', app.clone(), title.clone(), None),
         PopupKind::Note { glyph, title, detail } => (*glyph, title.clone(), detail.clone(), None),
@@ -353,5 +369,22 @@ mod tests {
         q.push(PopupKind::Volume { level: 0.1, muted: false }, 0, 1000);
         q.push(PopupKind::Volume { level: 0.9, muted: false }, 10, 1000);
         assert_eq!(q.current(1001), Some(&PopupKind::Volume { level: 0.9, muted: false }));
+    }
+
+    #[test]
+    fn focus_and_break_endings_wait_until_they_can_be_seen() {
+        assert!(PopupKind::FocusDone { break_minutes: 5 }.can_wait());
+        assert!(PopupKind::BreakDone.can_wait());
+        assert!(!PopupKind::Timer { minutes: 5 }.can_wait());
+    }
+
+    #[test]
+    fn focus_and_break_popups_show_their_titles_and_details() {
+        let f = popup_content(&PopupKind::FocusDone { break_minutes: 5 });
+        assert_eq!((f.title.as_str(), f.detail.as_str()), ("Focus finished", "5 min break started"));
+        assert_eq!(PopupKind::FocusDone { break_minutes: 5 }.size(), SizeClass::Popup);
+        let b = popup_content(&PopupKind::BreakDone);
+        assert_eq!((b.title.as_str(), b.detail.as_str()), ("Break finished", "Ready to focus"));
+        assert_eq!(PopupKind::BreakDone.size(), SizeClass::Popup);
     }
 }

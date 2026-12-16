@@ -35,6 +35,7 @@ pub enum TileId {
     EnergySaver,
     LiveCaptions,
     NightLight,
+    Theme,
     Hotspot,
     Nearby,
     Cast,
@@ -389,6 +390,8 @@ pub fn tiles(st: &ControlsState) -> Vec<TileSpec> {
         t(TileId::EnergySaver, '\u{EC0A}', tr("Energy saver"), switch(st.energy_saver), TileKind::Switch),
         t(TileId::LiveCaptions, '\u{ED1E}', tr("Live captions"), switch(Some(st.live_captions)), TileKind::Switch),
         t(TileId::NightLight, '\u{E708}', tr("Night light"), switch(st.night_light), TileKind::Switch),
+        // E793 is Segoe Fluent's Contrast glyph (half dark, half light).
+        t(TileId::Theme, '\u{E793}', tr("Dark mode"), switch(st.dark_mode), TileKind::Switch),
         t(TileId::Hotspot, '\u{E704}', tr("Mobile hotspot"), switch(st.hotspot), TileKind::Switch),
         t(TileId::Nearby, '\u{E72D}', tr("Nearby sharing"), switch(st.nearby), TileKind::Switch),
         t(TileId::Cast, '\u{EC15}', tr("Cast"), TileState::Off, TileKind::Open(true)),
@@ -415,6 +418,7 @@ fn flip(st: &mut ControlsState, id: TileId) -> Option<ControlAction> {
         TileId::Bluetooth => ControlAction::Bluetooth(toggle(&mut st.bluetooth)?),
         TileId::Airplane => ControlAction::Airplane(toggle(&mut st.airplane)?),
         TileId::NightLight => ControlAction::NightLight(toggle(&mut st.night_light)?),
+        TileId::Theme => ControlAction::DarkMode(toggle(&mut st.dark_mode)?),
         TileId::Hotspot => ControlAction::Hotspot(toggle(&mut st.hotspot)?),
         TileId::Nearby => ControlAction::Nearby(toggle(&mut st.nearby)?),
         TileId::EnergySaver => ControlAction::EnergySaver(toggle(&mut st.energy_saver)?),
@@ -1267,7 +1271,7 @@ mod tests {
     }
 
     #[test]
-    fn tiles_follow_windows_order_on_two_pages_without_power_mode() {
+    fn tiles_follow_windows_order_with_theme_beside_night_light() {
         let t = tiles(&state());
         let ids: Vec<TileId> = t.iter().map(|t| t.id).collect();
         assert_eq!(
@@ -1280,6 +1284,7 @@ mod tests {
                 TileId::EnergySaver,
                 TileId::LiveCaptions,
                 TileId::NightLight,
+                TileId::Theme,
                 TileId::Hotspot,
                 TileId::Nearby,
                 TileId::Cast,
@@ -1287,7 +1292,7 @@ mod tests {
                 TileId::Mic,
             ]
         );
-        assert_eq!(pages(t.len()), 2);
+        assert_eq!(pages(t.len()), 3);
     }
 
     #[test]
@@ -1301,11 +1306,36 @@ mod tests {
     #[test]
     fn missing_hardware_is_greyed_and_a_flip_does_nothing() {
         let mut st = state();
-        assert_eq!(tiles(&st)[7].state, TileState::Missing);
+        assert_eq!(tiles(&st)[8].state, TileState::Missing);
         assert_eq!(flip(&mut st, TileId::Hotspot), None);
         assert_eq!(flip(&mut st, TileId::Bluetooth), Some(ControlAction::Bluetooth(true)));
         assert_eq!(st.bluetooth, Some(true));
         assert_eq!(flip(&mut st, TileId::Mic), Some(ControlAction::MicMute(true)));
+    }
+
+    #[test]
+    fn theme_tile_reflects_dark_mode_and_flips_in_place() {
+        let mut st = ControlsState { dark_mode: Some(true), ..state() };
+        let tile = tiles(&st).into_iter().find(|t| t.id == TileId::Theme).unwrap();
+        assert_eq!((tile.kind, tile.state, tile.label.as_str()), (TileKind::Switch, TileState::On, "Dark mode"));
+        assert_eq!(flip(&mut st, TileId::Theme), Some(ControlAction::DarkMode(false)));
+        assert_eq!(st.dark_mode, Some(false));
+        let off = tiles(&st).into_iter().find(|t| t.id == TileId::Theme).unwrap();
+        assert_eq!(off.state, TileState::Off);
+        assert_eq!(flip(&mut st, TileId::Theme), Some(ControlAction::DarkMode(true)));
+        assert_eq!(st.dark_mode, Some(true));
+    }
+
+    #[test]
+    fn theme_tile_is_grey_and_does_nothing_when_the_theme_could_not_be_read() {
+        let mut st = ControlsState { dark_mode: None, ..state() };
+        let tile = tiles(&st).into_iter().find(|t| t.id == TileId::Theme).unwrap();
+        assert_eq!(tile.state, TileState::Missing);
+        assert_eq!(flip(&mut st, TileId::Theme), None);
+        assert_eq!(st.dark_mode, None);
+        let order: Vec<TileId> = present_first(tiles(&st)).iter().map(|t| t.id).collect();
+        let theme = order.iter().position(|i| *i == TileId::Theme).unwrap();
+        assert!(order[theme..].iter().all(|i| tiles(&st).iter().any(|t| t.id == *i && t.state == TileState::Missing)), "grey tiles go last");
     }
 
     #[test]
@@ -1402,6 +1432,7 @@ mod tests {
             airplane: Some(false),
             energy_saver: Some(false),
             night_light: Some(true),
+            dark_mode: Some(true),
             hotspot: Some(false),
             nearby: Some(false),
             battery: Some((84, false)),
@@ -1409,6 +1440,28 @@ mod tests {
             ..state()
         });
         crate::ui::painter::shot::tab(PanelId::Controls, |p, area, hits| c.draw(p, area, hits));
+    }
+
+    #[test]
+    #[ignore = "a picture"]
+    fn picture_controls_theme() {
+        let mut c = ControlsPanel::new();
+        c.page = 1;
+        c.state = Some(ControlsState {
+            volume: Some((0.62, false)),
+            brightness: Some(0.8),
+            bluetooth: Some(true),
+            airplane: Some(false),
+            energy_saver: Some(false),
+            night_light: Some(true),
+            dark_mode: Some(true),
+            hotspot: Some(false),
+            nearby: Some(false),
+            battery: Some((84, false)),
+            outputs: vec![crate::controls::audio::Output { id: String::new(), name: "Speakers".into(), default: true }],
+            ..state()
+        });
+        crate::ui::painter::shot::tab_as("controls-theme", PanelId::Controls, |p, area, hits| c.draw(p, area, hits));
     }
 
     /// A desktop PC on a cable: no radios, battery, microphone or brightness.

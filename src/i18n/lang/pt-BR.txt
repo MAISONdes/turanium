@@ -754,3 +754,16 @@ Workspace profiles	Perfis de espaço de trabalho
 Your snippets	Seus trechos
 {} / {} opened	{} / {} abertos
 {} items	{} itens
+Break	Pausa
+Break finished	Pausa concluída
+Break time	Tempo de pausa
+Dark mode	Modo escuro
+Focus	Foco
+Focus finished	Foco concluído
+Focus time	Tempo de foco
+Minutes for each focus session in the Widgets tab	Minutos para cada sessão de foco na aba Widgets
+Minutes for the break after a focus session	Minutos para a pausa após uma sessão de foco
+Ready to focus	Pronto para focar
+Start break: {} min	Iniciar pausa: {} min
+Start focus: {} min	Iniciar foco: {} min
+{} min break started	Pausa de {} min iniciada

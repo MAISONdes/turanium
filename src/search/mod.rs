@@ -61,7 +61,7 @@ pub enum Target {
     Link(String),
     /// The answer to a typed sum, to copy.
     Answer(String),
-    /// A typed quick command (volume, brightness, theme, note, task).
+    /// A typed quick command (volume, brightness, theme, focus timer, note, task).
     Command(commands::Command),
     /// A text snippet to paste or save.
     Snippet(snippets::SnippetAction),
@@ -667,11 +667,26 @@ mod tests {
     }
 
     #[test]
+    fn a_focus_command_never_pushes_an_app_with_that_name_off_the_top() {
+        let state = commands::CommandState { timer: Some((25, 5)), ..commands::CommandState::default() };
+        // (Windows' own "Focus" settings page may also sit ahead of the command.)
+        let at = |r: &[Found], pred: &dyn Fn(&Target) -> bool| r.iter().position(|f| pred(&f.target));
+        let is_timer = |t: &Target| matches!(t, Target::Command(commands::Command::StartTimer { .. }));
+        let r = rank_with(&[app("Focusrite Control"), app("Breeze Player")], &[], "focus", None, &state);
+        let (a, c) = (at(&r, &|t| *t == Target::App("id-Focusrite Control".into())), at(&r, &is_timer));
+        assert!(a.is_some() && c.is_some() && a < c, "{r:?}");
+        let r = rank_with(&[app("Breeze Player")], &[], "bre", None, &state);
+        let (a, c) = (at(&r, &|t| *t == Target::App("id-Breeze Player".into())), at(&r, &is_timer));
+        assert!(a.is_some() && c.is_some() && a < c, "{r:?}");
+    }
+
+    #[test]
     fn commands_appear_ahead_of_apps_and_web_search() {
         let state = commands::CommandState {
             audio: commands::AudioState::Ready(50, false),
             brightness: Some(70),
             light_theme: Some(true),
+            ..commands::CommandState::default()
         };
         let r = rank_with(&[app("Settings")], &[], "ses 40", None, &state);
         assert_eq!(r[0].target, Target::Command(commands::Command::SetVolume(40)));
@@ -693,6 +708,7 @@ mod tests {
             audio: commands::AudioState::Ready(50, false),
             brightness: Some(70),
             light_theme: Some(true),
+            ..commands::CommandState::default()
         };
         let files = [r"D:\docs\not defteri.txt".to_string()];
         let r = rank_with(&[app("Not Defteri")], &files, "not defteri", None, &state);

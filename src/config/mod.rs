@@ -697,12 +697,27 @@ impl TempUnit {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Deserialize, Default)]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct WidgetsCfg {
     /// The town whose weather to show; none is asked for while empty.
     pub place: String,
     pub units: TempUnit,
+    /// Minutes of a focus session; held to 1..=180 where it is used.
+    pub focus_minutes: u32,
+    /// Minutes of the break that follows one.
+    pub break_minutes: u32,
+}
+
+impl Default for WidgetsCfg {
+    fn default() -> Self {
+        Self {
+            place: String::new(),
+            units: TempUnit::Auto,
+            focus_minutes: crate::widgets::timer::DEFAULT_FOCUS_MINUTES,
+            break_minutes: crate::widgets::timer::DEFAULT_BREAK_MINUTES,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize, Default)]
@@ -1139,5 +1154,17 @@ dodge = \"off\"").unwrap().island.dodge, Dodge::Off);
     fn unknown_theme_name_falls_back_to_glass() {
         let c = parse("theme=\"nope\"").unwrap();
         assert_eq!(c.active_theme().backdrop, Backdrop::Glass);
+    }
+
+    #[test]
+    fn widgets_focus_and_break_minutes_default_and_reject_bad_values() {
+        let d = parse("").unwrap().widgets;
+        assert_eq!((d.focus_minutes, d.break_minutes), (25, 5));
+        let c = parse("[widgets]\nfocus_minutes = 50\nbreak_minutes = 10\n").unwrap().widgets;
+        assert_eq!((c.focus_minutes, c.break_minutes), (50, 10));
+        assert!(parse("[widgets]\nfocus_minutes = \"abc\"\n").is_err());
+        assert!(parse("[widgets]\nbreak_minutes = 2.5\n").is_err());
+        assert!(parse("[widgets]\nfocus_minutes = true\n").is_err());
+        assert!(parse("[widgets]\nunknown = 1\n").is_err());
     }
 }

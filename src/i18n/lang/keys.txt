@@ -51,6 +51,9 @@ Bluetooth devices
 Bluetooth devices disconnecting
 Bluetooth is off
 Bottom
+Break
+Break finished
+Break time
 Brightness
 Brightness can't be changed on this screen
 Brightness {}%
@@ -125,6 +128,7 @@ Ctrl+Shift+S
 Ctrl+Space
 DISK
 Daily
+Dark mode
 Data & about
 Data folder
 Data usage
@@ -176,6 +180,9 @@ Flux isn't in that folder any more
 Flux needs Windows 11.
 Flux's controls on the island, or Windows' quick settings
 Flux's own dock
+Focus
+Focus finished
+Focus time
 Fog
 Folder
 Folder with 1 item
@@ -292,6 +299,8 @@ Microphone is muted
 Microphone mute
 Microphone on the dock
 Minimal
+Minutes for each focus session in the Widgets tab
+Minutes for the break after a focus session
 Mirror Windows notifications in the island
 Mobile hotspot
 Mobile hotspot isn't available on this connection
@@ -446,6 +455,7 @@ Quick settings button
 Quit
 RAM
 Rain
+Ready to focus
 Ready to paste; each one is saved in your Screenshots folder too
 Recent
 Recovery
@@ -514,7 +524,9 @@ Space
 Space between an island dock and the screen edge
 Speakers
 Start
+Start break: {} min
 Start button
+Start focus: {} min
 Start on the dock
 Start settings
 Start with Windows
@@ -734,6 +746,7 @@ under 1 min
 {} is taken by another app. Pick other keys in Settings, Tabs.
 {} items
 {} min
+{} min break started
 {} more, scroll here
 {} on the shelf
 {} pictures

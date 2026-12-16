@@ -754,3 +754,16 @@ Workspace profiles	Çalışma alanı profilleri
 Your snippets	Kısaltmalarınız
 {} / {} opened	{} / {} açıldı
 {} items	{} öğe
+Break	Mola
+Break finished	Mola bitti
+Break time	Mola süresi
+Dark mode	Karanlık mod
+Focus	Odak
+Focus finished	Odak bitti
+Focus time	Odak süresi
+Minutes for each focus session in the Widgets tab	Pencere öğeleri sekmesindeki her odak oturumunun dakikası
+Minutes for the break after a focus session	Odak oturumundan sonraki molanın dakikası
+Ready to focus	Odağa hazır
+Start break: {} min	Mola başlat: {} dk
+Start focus: {} min	Odak başlat: {} dk
+{} min break started	{} dk mola başladı

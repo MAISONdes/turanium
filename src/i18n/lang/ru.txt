@@ -754,3 +754,16 @@ Workspace profiles	Рабочие профили
 Your snippets	Ваши фрагменты
 {} / {} opened	Открыто {} из {}
 {} items	Элементов: {}
+Break	Перерыв
+Break finished	Перерыв окончен
+Break time	Время перерыва
+Dark mode	Тёмная тема
+Focus	Фокус
+Focus finished	Фокус окончен
+Focus time	Время фокуса
+Minutes for each focus session in the Widgets tab	Минуты для каждой сессии фокуса во вкладке «Виджеты»
+Minutes for the break after a focus session	Минуты для перерыва после сессии фокуса
+Ready to focus	Готово к фокусу
+Start break: {} min	Начать перерыв: {} мин
+Start focus: {} min	Начать фокус: {} мин
+{} min break started	Начался перерыв на {} мин

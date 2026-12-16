@@ -17,7 +17,7 @@ use super::access::{self, AccessItem, AccessState};
 use super::bluetooth::{self, BtDevice};
 use super::project::{self, ProjectMode};
 use super::wifi::{LOCATION_OFF, NEEDS_PASSWORD, Wifi, WifiNet};
-use super::{network, nightlight, radios, system};
+use super::{network, nightlight, radios, system, theme};
 use crate::i18n::{tr, trf};
 use crate::events::{AppEvent, EventSender};
 use crate::log;
@@ -39,6 +39,7 @@ pub enum ControlAction {
     Bluetooth(bool),
     Airplane(bool),
     NightLight(bool),
+    DarkMode(bool),
     Hotspot(bool),
     Nearby(bool),
     EnergySaver(bool),
@@ -89,6 +90,7 @@ pub struct ControlsState {
     pub energy_saver: Option<bool>,
     pub live_captions: bool,
     pub night_light: Option<bool>,
+    pub dark_mode: Option<bool>,
     pub hotspot: Option<bool>,
     pub nearby: Option<bool>,
     /// (percent, charging); None on a PC without a battery.
@@ -120,7 +122,7 @@ pub fn coalesce(actions: Vec<ControlAction>) -> Vec<ControlAction> {
         let switch = matches!(
             a,
             A::SpeakerMute(_) | A::MicMute(_) | A::Wifi(_) | A::Bluetooth(_) | A::Airplane(_) | A::NightLight(_)
-                | A::Hotspot(_) | A::Nearby(_) | A::EnergySaver(_) | A::LiveCaptions(_)
+                | A::DarkMode(_) | A::Hotspot(_) | A::Nearby(_) | A::EnergySaver(_) | A::LiveCaptions(_)
         );
         if let A::AppVolume(key, _) = &a {
             out.retain(|b| !matches!(b, A::AppVolume(k, _) if k == key));
@@ -465,6 +467,7 @@ fn apply(d: &mut Devices, a: &ControlAction) -> Result<(), String> {
             until(k!("Airplane mode"), *on, radios::airplane)
         }
         ControlAction::NightLight(on) => nightlight::set(*on),
+        ControlAction::DarkMode(on) => theme::set_dark(*on),
         ControlAction::Hotspot(on) => network::set_hotspot(*on),
         ControlAction::Nearby(on) => system::set_nearby(*on),
         ControlAction::EnergySaver(on) => set_energy_saver(*on),
@@ -579,6 +582,7 @@ fn read(d: &mut Devices, answered: u64, error: Option<String>) -> ControlsState 
         energy_saver: system::energy_saver(),
         live_captions: system::live_captions(&mut d.procs),
         night_light: nightlight::read(),
+        dark_mode: theme::read_dark(),
         hotspot: network::hotspot(),
         nearby: system::nearby(),
         battery: system::battery(),
@@ -725,6 +729,13 @@ mod tests {
         // Narrator's shortcut turns it over, whatever it was.
         let twice = vec![A::Access(AccessItem::Narrator, true), A::Access(AccessItem::Narrator, false)];
         assert_eq!(coalesce(twice.clone()), twice);
+    }
+
+    #[test]
+    fn fast_dark_mode_clicks_apply_only_the_last_one() {
+        use ControlAction as A;
+        let got = coalesce(vec![A::DarkMode(true), A::DarkMode(false), A::DarkMode(true), A::DarkMode(false)]);
+        assert_eq!(got, [A::DarkMode(false)]);
     }
 
     #[test]

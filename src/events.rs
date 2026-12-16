@@ -66,6 +66,8 @@ pub enum AppEvent {
     Lyrics { key: (String, String), lines: Vec<crate::music::lyrics::LyricLine> },
     /// The weather at `place` (as the user typed it), or why there is none.
     Weather { place: String, answer: Result<crate::widgets::weather::Report, crate::widgets::weather::Trouble> },
+    /// Start a Widgets timer (e.g. a focus or break session from Search).
+    StartTimer { kind: crate::widgets::timer::TimerKind, minutes: u32 },
     /// The wait for this run of the timer is over.
     TimerEnded(u64),
     /// A reminder's time has come.

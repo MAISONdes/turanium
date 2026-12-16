@@ -472,6 +472,12 @@ impl SearchPanel {
         if matches!(cmd, Command::BrightnessInfo) {
             return;
         }
+        if let Command::StartTimer { kind, minutes } = cmd {
+            ctx.tx.send(AppEvent::StartTimer { kind, minutes });
+            self.field.let_go();
+            ctx.tx.send(AppEvent::CloseIsland);
+            return;
+        }
         let tx = ctx.tx.clone();
         net::spawn("search-cmd", move || match cmd.clone() {
             Command::SetVolume(n) => {
@@ -486,7 +492,7 @@ impl SearchPanel {
                 let brightness = commands::set_brightness(n);
                 tx.send(AppEvent::Search(News::CommandDone { cmd, ok: brightness.is_some(), volume: None, brightness, light_theme: None }));
             }
-            Command::BrightnessInfo => {}
+            Command::BrightnessInfo | Command::StartTimer { .. } => {}
             Command::SetTheme { light } => {
                 let ok = match commands::set_light_theme(light) {
                     Ok(()) => true,
@@ -741,6 +747,13 @@ impl Panel for SearchPanel {
         }
         self.snippets_path.get_or_insert_with(|| data_dir().join("snippets.json"));
         self.profiles_path.get_or_insert_with(|| data_dir().join("profiles.json"));
+        let has_widgets = crate::panels::panel_order(&ctx.cfg.panels).contains(&PanelId::Widgets);
+        self.cmd_state.timer = has_widgets.then(|| {
+            (
+                crate::widgets::timer::clamp_minutes(ctx.cfg.widgets.focus_minutes),
+                crate::widgets::timer::clamp_minutes(ctx.cfg.widgets.break_minutes),
+            )
+        });
         self.refresh();
     }
 
@@ -1211,7 +1224,7 @@ mod tests {
     #[test]
     #[ignore = "a picture"]
     fn picture_search_flux_volume() {
-        let state = CommandState { audio: AudioState::Ready(55, false), brightness: Some(70), light_theme: Some(true) };
+        let state = CommandState { audio: AudioState::Ready(55, false), brightness: Some(70), light_theme: Some(true), ..CommandState::default() };
         let mut s = typed_for_picture("ses 40", None, state);
         assert_eq!(s.found[0].target, Target::Command(Command::SetVolume(40)));
         crate::ui::painter::shot::tab_as("search-flux-volume", PanelId::Search, |p, area, hits| s.draw(p, area, hits));
@@ -1220,7 +1233,7 @@ mod tests {
     #[test]
     #[ignore = "a picture"]
     fn picture_search_flux_dark() {
-        let state = CommandState { audio: AudioState::Ready(55, false), brightness: Some(70), light_theme: Some(true) };
+        let state = CommandState { audio: AudioState::Ready(55, false), brightness: Some(70), light_theme: Some(true), ..CommandState::default() };
         let mut s = typed_for_picture("karanlık", None, state);
         assert_eq!(s.found[0].target, Target::Command(Command::SetTheme { light: false }));
         crate::ui::painter::shot::tab_as("search-flux-dark", PanelId::Search, |p, area, hits| s.draw(p, area, hits));

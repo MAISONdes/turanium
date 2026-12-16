@@ -8,7 +8,7 @@ use windows::Win32::UI::WindowsAndMessaging::MB_ICONINFORMATION;
 
 use super::drives::{self, Drive, LINE_H};
 use super::sky::{self, Sky};
-use super::timer::{self, State, Timer, left_text, now_ms};
+use super::timer::{self, DEFAULT_BREAK_MINUTES, DEFAULT_FOCUS_MINUTES, Finished, State, Timer, TimerKind, clamp_minutes, left_text, now_ms};
 use super::weather::{self, DAYS, DayAhead, Report, Trouble, degrees, degrees_unit};
 use crate::config::{Rgba, TempUnit, Theme};
 use crate::events::AppEvent;
@@ -38,6 +38,8 @@ const MINUTE_GAP: f32 = 4.0;
 /// The pause and stop buttons under the ring, and their distance from its middle.
 const TIMER_BUTTON: f32 = 32.0;
 const BUTTON_SPREAD: f32 = 19.0;
+/// Room under the ring for the "Focus" / "Break" mode label while running.
+const TIMER_LABEL_H: f32 = 16.0;
 const PAD: f32 = 14.0;
 const RADIUS: f32 = 16.0;
 const TILE_ALPHA: u8 = 0x12;
@@ -50,7 +52,17 @@ const RETRY_MS: u64 = 20_000;
 /// The countdown ring at most; a narrow tile gets a smaller one.
 const RING: f32 = 104.0;
 const RING_W: f32 = 6.0;
-const MINUTES: [u32; 4] = [5, 15, 25, 60];
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Preset {
+    /// Focus/break cycle using `[widgets] focus_minutes` and `break_minutes`.
+    Focus,
+    Minutes(u32),
+}
+
+/// Four presets fit a 2x2 grid on the shortest open island (~110 DIP tall);
+/// 15 min was dropped to make room for Focus beside the quick plain timers.
+const PRESETS: [Preset; 4] = [Preset::Focus, Preset::Minutes(5), Preset::Minutes(25), Preset::Minutes(60)];
 
 const GLYPH_EDIT: char = '\u{E70F}';
 const GLYPH_PAUSE: char = '\u{E769}';
@@ -64,15 +76,18 @@ pub enum WidgetAction {
     EditPlace,
     SwitchUnit,
     Start(u32),
+    /// Start a focus session using the configured `focus_minutes`.
+    StartFocus,
     PauseOrGoOn,
     Stop,
 }
 
-#[derive(Default)]
 pub struct WidgetsPanel {
     /// The place from the settings, as typed.
     place: String,
     units: TempUnit,
+    focus_minutes: u32,
+    break_minutes: u32,
     field: Field,
     editing: bool,
     report: Option<Report>,
@@ -83,6 +98,26 @@ pub struct WidgetsPanel {
     drives: Vec<Drive>,
     timer: Timer,
     popups: Vec<PopupKind>,
+}
+
+impl Default for WidgetsPanel {
+    fn default() -> Self {
+        Self {
+            place: String::new(),
+            units: TempUnit::default(),
+            focus_minutes: DEFAULT_FOCUS_MINUTES,
+            break_minutes: DEFAULT_BREAK_MINUTES,
+            field: Field::default(),
+            editing: false,
+            report: None,
+            trouble: None,
+            asked: None,
+            waiting: false,
+            drives: Vec::new(),
+            timer: Timer::default(),
+            popups: Vec::new(),
+        }
+    }
 }
 
 fn faint(c: Rgba, a: u8) -> Rgba {
@@ -122,28 +157,34 @@ fn columns(area: RectF) -> (RectF, RectF, RectF) {
     (weather, drives, timer)
 }
 
-/// One column of minutes when each is tall enough to click, else two.
+/// One column of presets when each is tall enough to click, else two.
 fn minute_columns(inner: RectF) -> usize {
-    let n = MINUTES.len() as f32;
+    let n = PRESETS.len() as f32;
     let one = (inner.h - TIMER_HEAD - (n - 1.0) * MINUTE_GAP) / n;
     if one >= MINUTE_MIN_H { 1 } else { 2 }
 }
 
-/// The timer's minutes below its name: a list, or two by two on a short island.
+/// The timer's presets below its name: a list, or two by two on a short island.
 fn minute_rows(inner: RectF) -> Vec<RectF> {
     let cols = minute_columns(inner);
-    let rows = MINUTES.len().div_ceil(cols) as f32;
+    let rows = PRESETS.len().div_ceil(cols) as f32;
     let top = inner.y + TIMER_HEAD;
     let w = (inner.w - (cols - 1) as f32 * MINUTE_GAP) / cols as f32;
     let h = ((inner.h - TIMER_HEAD - (rows - 1.0) * MINUTE_GAP) / rows).max(0.0);
-    (0..MINUTES.len())
+    (0..PRESETS.len())
         .map(|i| RectF { x: inner.x + (i % cols) as f32 * (w + MINUTE_GAP), y: top + (i / cols) as f32 * (h + MINUTE_GAP), w, h })
         .collect()
 }
 
 /// The countdown ring: as big as it may be, with room below for its buttons.
 fn ring_size(inner: RectF) -> f32 {
-    RING.min(inner.w).min(inner.h - TIMER_BUTTON - GAP).max(0.0)
+    ring_size_for(inner, false)
+}
+
+/// The countdown ring, optionally reserving room under it for the mode label.
+fn ring_size_for(inner: RectF, has_label: bool) -> f32 {
+    let extra = if has_label { TIMER_LABEL_H + 2.0 } else { 0.0 };
+    RING.min(inner.w).min(inner.h - TIMER_BUTTON - GAP - extra).max(0.0)
 }
 
 /// Whether to ask for the weather again on opening the tab.
@@ -161,6 +202,8 @@ impl WidgetsPanel {
     fn follow(&mut self, ctx: &Ctx) {
         let w = &ctx.cfg.widgets;
         self.units = w.units;
+        self.focus_minutes = clamp_minutes(w.focus_minutes);
+        self.break_minutes = clamp_minutes(w.break_minutes);
         if self.place != w.place.trim() {
             self.place = w.place.trim().to_string();
             self.report = None;
@@ -281,7 +324,8 @@ impl WidgetsPanel {
         let mid = |size, weight, color| TextStyle { align: Align::Center, ..style(size, weight, color) };
         let now = now_ms();
         let done = self.timer.state == State::Done;
-        let ring = ring_size(inner);
+        let has_label = !done && self.timer.kind != TimerKind::Plain;
+        let ring = ring_size_for(inner, has_label);
         let (cx, cy) = (inner.x + inner.w / 2.0, inner.y + ring / 2.0 + 2.0);
         let radius = (ring - RING_W) / 2.0;
         p.stroke(&arc(cx, cy, radius, 1.0), RING_W, faint(theme.accent, if done { 0xFF } else { 0x30 }));
@@ -292,15 +336,33 @@ impl WidgetsPanel {
         // A smaller ring takes smaller numbers.
         let k = ring / RING;
         if done {
+            // The ring is narrow: a short word, and the popup says which ended.
             p.text(tr("Time's up"), face, &mid(14.0 * k.max(0.85), 600, theme.text));
         } else {
             let left = self.timer.left(now).unwrap_or(0);
             let size = if left > 3_600_000 { 16.0 } else { 20.0 } * k.max(0.75);
             p.text(&left_text(left), face, &TextStyle { mono: true, ..mid(size, 600, theme.text) });
         }
+        if has_label {
+            let label = match self.timer.kind {
+                TimerKind::Focus => tr("Focus"),
+                TimerKind::Break => tr("Break"),
+                TimerKind::Plain => "",
+            };
+            p.text(label, RectF { x: inner.x, y: inner.y + ring + 4.0, w: inner.w, h: TIMER_LABEL_H }, &mid(11.5, 600, theme.accent));
+        }
         let y = inner.y + inner.h - TIMER_BUTTON;
         let b = |x: f32| RectF { x: x - TIMER_BUTTON / 2.0, y, w: TIMER_BUTTON, h: TIMER_BUTTON };
-        if done {
+        if done && self.timer.kind == TimerKind::Break {
+            // Clicking the ring dismisses the finished break back to the preset list.
+            let ring_rect = RectF { x: cx - ring / 2.0, y: cy - ring / 2.0, w: ring, h: ring };
+            hits.push(HitRegion { rect: ring_rect, action: Action::Widget(WidgetAction::Stop), drag: false });
+            let pill = RectF { x: inner.x, y, w: inner.w, h: TIMER_BUTTON };
+            p.round_rect(pill, pill.h / 2.0, faint(theme.accent, 0x2C));
+            // Only the word fits the tile in every language; the minutes are in Settings.
+            p.text(tr("Focus"), pill, &mid(11.5, 600, theme.text));
+            hits.push(HitRegion { rect: pill, action: Action::Widget(WidgetAction::StartFocus), drag: false });
+        } else if done {
             button(p, b(cx), WidgetAction::Stop, hits);
             p.icon(GLYPH_DONE, b(cx), 13.0, theme.text);
         } else {
@@ -312,7 +374,7 @@ impl WidgetsPanel {
         }
     }
 
-    /// No timer running: its name, and the minutes to start one, in a list.
+    /// No timer running: its name, and the focus and minute presets to start one.
     fn draw_minutes(&self, p: &mut Painter, r: RectF, hits: &mut Vec<HitRegion>) {
         let theme = p.theme.clone();
         p.round_rect(r, RADIUS, faint(theme.text, TILE_ALPHA));
@@ -320,16 +382,31 @@ impl WidgetsPanel {
         let mid = |size, weight, color| TextStyle { align: Align::Center, ..style(size, weight, color) };
         p.text(tr("Timer"), RectF { h: 18.0, ..inner }, &mid(13.0, 600, theme.text));
         let list = minute_columns(inner) == 1;
-        for (m, b) in MINUTES.into_iter().zip(minute_rows(inner)) {
-            p.round_rect(b, (b.h / 2.0).min(14.0), faint(theme.text, BUTTON_ALPHA));
-            if list {
-                p.text(&format!("{m} {}", tr("min")), b, &mid(13.0, 600, theme.text));
-            } else {
-                // Too narrow for "5 min" on one line: the number over the word.
-                p.text(&m.to_string(), RectF { y: b.y + b.h / 2.0 - 17.0, h: 20.0, ..b }, &mid(15.0, 600, theme.text));
-                p.text(tr("min"), RectF { y: b.y + b.h / 2.0 + 2.0, h: 14.0, ..b }, &mid(10.0, 400, theme.subtext));
+        for (preset, b) in PRESETS.into_iter().zip(minute_rows(inner)) {
+            let radius = (b.h / 2.0).min(14.0);
+            match preset {
+                Preset::Focus => {
+                    p.round_rect(b, radius, faint(theme.accent, 0x26));
+                    if list {
+                        p.text(tr("Focus"), b, &mid(13.0, 600, theme.text));
+                    } else {
+                        p.text(&self.focus_minutes.to_string(), RectF { y: b.y + b.h / 2.0 - 17.0, h: 20.0, ..b }, &mid(15.0, 600, theme.text));
+                        p.text(tr("Focus"), RectF { y: b.y + b.h / 2.0 + 2.0, h: 14.0, ..b }, &mid(10.0, 400, theme.accent));
+                    }
+                    hits.push(HitRegion { rect: b, action: Action::Widget(WidgetAction::StartFocus), drag: false });
+                }
+                Preset::Minutes(m) => {
+                    p.round_rect(b, radius, faint(theme.text, BUTTON_ALPHA));
+                    if list {
+                        p.text(&format!("{m} {}", tr("min")), b, &mid(13.0, 600, theme.text));
+                    } else {
+                        // Too narrow for "5 min" on one line: the number over the word.
+                        p.text(&m.to_string(), RectF { y: b.y + b.h / 2.0 - 17.0, h: 20.0, ..b }, &mid(15.0, 600, theme.text));
+                        p.text(tr("min"), RectF { y: b.y + b.h / 2.0 + 2.0, h: 14.0, ..b }, &mid(10.0, 400, theme.subtext));
+                    }
+                    hits.push(HitRegion { rect: b, action: Action::Widget(WidgetAction::Start(m)), drag: false });
+                }
             }
-            hits.push(HitRegion { rect: b, action: Action::Widget(WidgetAction::Start(m)), drag: false });
         }
     }
 
@@ -391,6 +468,12 @@ impl Panel for WidgetsPanel {
                 self.timer = self.timer.start(*m, now_ms());
                 timer::wait(self.timer, ctx.tx.clone());
             }
+            WidgetAction::StartFocus => {
+                self.focus_minutes = clamp_minutes(ctx.cfg.widgets.focus_minutes);
+                self.break_minutes = clamp_minutes(ctx.cfg.widgets.break_minutes);
+                self.timer = self.timer.start_kind(TimerKind::Focus, self.focus_minutes, now_ms());
+                timer::wait(self.timer, ctx.tx.clone());
+            }
             WidgetAction::PauseOrGoOn => {
                 self.timer = self.timer.pause_or_go_on(now_ms());
                 timer::wait(self.timer, ctx.tx.clone());
@@ -400,7 +483,7 @@ impl Panel for WidgetsPanel {
         true
     }
 
-    fn on_event(&mut self, e: &AppEvent, _ctx: &mut Ctx) -> bool {
+    fn on_event(&mut self, e: &AppEvent, ctx: &mut Ctx) -> bool {
         match e {
             AppEvent::Weather { place, answer } if *place == self.place => {
                 self.waiting = false;
@@ -413,10 +496,27 @@ impl Panel for WidgetsPanel {
                 }
                 true
             }
+            AppEvent::StartTimer { kind, minutes } => {
+                self.focus_minutes = clamp_minutes(ctx.cfg.widgets.focus_minutes);
+                self.break_minutes = clamp_minutes(ctx.cfg.widgets.break_minutes);
+                self.timer = self.timer.start_kind(*kind, *minutes, now_ms());
+                timer::wait(self.timer, ctx.tx.clone());
+                true
+            }
             AppEvent::TimerEnded(run) => {
-                let Some(t) = self.timer.ended(*run) else { return false };
-                self.timer = t;
-                self.popups.push(PopupKind::Timer { minutes: t.minutes });
+                let break_mins = clamp_minutes(ctx.cfg.widgets.break_minutes);
+                self.focus_minutes = clamp_minutes(ctx.cfg.widgets.focus_minutes);
+                self.break_minutes = break_mins;
+                let Some((next, finished)) = self.timer.finish(*run, break_mins, now_ms()) else { return false };
+                self.timer = next;
+                match finished {
+                    Finished::Plain { minutes } => self.popups.push(PopupKind::Timer { minutes }),
+                    Finished::Focus { break_minutes, .. } => {
+                        timer::wait(self.timer, ctx.tx.clone());
+                        self.popups.push(PopupKind::FocusDone { break_minutes });
+                    }
+                    Finished::Break { .. } => self.popups.push(PopupKind::BreakDone),
+                }
                 unsafe {
                     let _ = MessageBeep(MB_ICONINFORMATION);
                 }
@@ -485,7 +585,7 @@ mod tests {
         let inner = RectF { x: 0.0, y: 0.0, w: 80.0, h: 180.0 };
         assert_eq!(super::minute_columns(inner), 1);
         let rows = super::minute_rows(inner);
-        assert_eq!(rows.len(), super::MINUTES.len());
+        assert_eq!(rows.len(), super::PRESETS.len());
         assert!(rows.iter().all(|r| r.w == inner.w && r.y >= inner.y + super::TIMER_HEAD));
         assert!(rows.windows(2).all(|p| p[1].y > p[0].y + p[0].h - 0.01), "one under another");
         assert!(rows.last().map(|r| r.y + r.h <= inner.y + inner.h + 0.01).unwrap());
@@ -497,13 +597,14 @@ mod tests {
         let inner = RectF { x: 0.0, y: 0.0, w: 70.0, h: 110.0 };
         assert_eq!(super::minute_columns(inner), 2);
         let rows = super::minute_rows(inner);
-        assert_eq!(rows.len(), super::MINUTES.len());
+        assert_eq!(rows.len(), super::PRESETS.len());
         assert!(rows.iter().all(|r| r.h >= super::MINUTE_MIN_H && r.w > 0.0), "{rows:?}");
         assert!(rows.iter().all(|r| r.y + r.h <= inner.y + inner.h + 0.01 && r.x + r.w <= inner.x + inner.w + 0.01));
         // Nothing goes below zero however little room there is.
         let tiny = RectF { h: 20.0, ..inner };
         assert!(super::minute_rows(tiny).iter().all(|r| r.h >= 0.0));
         assert!(super::ring_size(tiny) >= 0.0);
+        assert!(super::ring_size_for(tiny, true) >= 0.0);
     }
 
     #[test]
@@ -512,6 +613,9 @@ mod tests {
         let ring = super::ring_size(inner);
         assert!(ring <= inner.w && ring <= super::RING);
         assert!(ring + super::TIMER_BUTTON + super::GAP <= inner.h, "room for its buttons");
+        let labelled = super::ring_size_for(inner, true);
+        assert!(labelled <= inner.w && labelled <= super::RING);
+        assert!(labelled + super::TIMER_LABEL_H + 2.0 + super::TIMER_BUTTON + super::GAP <= inner.h, "room for mode label and buttons");
     }
 
     #[test]
@@ -531,9 +635,7 @@ mod tests {
         assert!(near(*arc(0.0, 0.0, 10.0, 1.0).last().unwrap(), 0.0, -10.0));
     }
 
-    #[test]
-    #[ignore = "a picture for the README"]
-    fn picture_widgets() {
+    fn sample_widgets() -> WidgetsPanel {
         use super::super::sky::Sky;
         use super::super::weather::DayAhead;
         let day = |n: u8, sky, high, low| DayAhead { day: crate::calendar::dates::Day { year: 2026, month: 12, day: n }, sky, high, low };
@@ -542,6 +644,45 @@ mod tests {
         let drive = |letter, free: &str, value| Drive { letter, free: free.into(), value };
         let mut w = WidgetsPanel { report: Some(report), place: "Lisbon".into(), ..WidgetsPanel::new() };
         w.drives = vec![drive('C', "182 GB", 0.62), drive('D', "640 GB", 0.34)];
+        w
+    }
+
+    #[test]
+    #[ignore = "a picture for the README"]
+    fn picture_widgets() {
+        let mut w = sample_widgets();
         crate::ui::painter::shot::tab(PanelId::Widgets, |p, area, hits| w.draw(p, area, hits));
+    }
+
+    #[test]
+    fn idle_list_and_finished_break_both_offer_starting_focus() {
+        let area = RectF { x: 0.0, y: 0.0, w: 528.0, h: 202.0 };
+        let mut w = sample_widgets();
+        let mut hits = Vec::new();
+        crate::ui::painter::shot::take("widgets-idle-check", 528, 202, |p| w.draw(p, area, &mut hits));
+        assert!(hits.iter().any(|h| h.action == Action::Widget(WidgetAction::StartFocus)));
+        assert!(hits.iter().any(|h| h.action == Action::Widget(WidgetAction::Start(25))));
+
+        hits.clear();
+        w.timer = Timer { state: State::Done, kind: TimerKind::Break, minutes: 5, run: 2 };
+        crate::ui::painter::shot::take("widgets-break-done-check", 528, 202, |p| w.draw(p, area, &mut hits));
+        assert!(hits.iter().any(|h| h.action == Action::Widget(WidgetAction::StartFocus)));
+        assert!(hits.iter().any(|h| h.action == Action::Widget(WidgetAction::Stop)));
+    }
+
+    #[test]
+    #[ignore = "a picture"]
+    fn picture_widgets_focus() {
+        let mut w = sample_widgets();
+        w.timer = Timer { state: State::Running { end: now_ms() + 18 * 60_000 + 42_000 }, kind: TimerKind::Focus, minutes: 25, run: 1 };
+        crate::ui::painter::shot::tab_as("widgets-focus", PanelId::Widgets, |p, area, hits| w.draw(p, area, hits));
+    }
+
+    #[test]
+    #[ignore = "a picture"]
+    fn picture_widgets_break_done() {
+        let mut w = sample_widgets();
+        w.timer = Timer { state: State::Done, kind: TimerKind::Break, minutes: 5, run: 2 };
+        crate::ui::painter::shot::tab_as("widgets-break-done", PanelId::Widgets, |p, area, hits| w.draw(p, area, hits));
     }
 }

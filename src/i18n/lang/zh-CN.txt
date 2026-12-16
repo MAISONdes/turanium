@@ -754,3 +754,16 @@ Workspace profiles	工作区配置方案
 Your snippets	你的文本短语
 {} / {} opened	已打开 {} / {}
 {} items	{} 项
+Break	休息
+Break finished	休息结束
+Break time	休息时长
+Dark mode	深色模式
+Focus	专注
+Focus finished	专注结束
+Focus time	专注时长
+Minutes for each focus session in the Widgets tab	小组件标签页每次专注的分钟数
+Minutes for the break after a focus session	专注结束后休息的分钟数
+Ready to focus	准备开始专注
+Start break: {} min	开始休息：{} 分钟
+Start focus: {} min	开始专注：{} 分钟
+{} min break started	已开始 {} 分钟休息

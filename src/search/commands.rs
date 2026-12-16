@@ -1,20 +1,13 @@
-//! Typed quick commands in Search: volume, brightness, Windows theme, notes
-//! and tasks. Keywords are matched in both English and Turkish with Turkish
-//! character folding.
-
-use windows::Win32::Foundation::{LPARAM, WPARAM};
-use windows::Win32::UI::WindowsAndMessaging::{HWND_BROADCAST, SMTO_ABORTIFHUNG, SendMessageTimeoutW, WM_SETTINGCHANGE};
-use windows::core::{PCWSTR, w};
+//! Typed quick commands in Search: volume, brightness, Windows theme, focus
+//! and break timers, notes and tasks. Keywords are matched in both English and
+//! Turkish with Turkish character folding.
 
 use super::{Found, Target, fold};
 use crate::controls::audio::Audio;
 use crate::controls::display::Display;
-use crate::controls::registry;
+pub use crate::controls::theme::{light_from_dword, read_light_theme, set_light_theme};
 use crate::i18n::{tr, trf};
-
-const PERSONALIZE_KEY: PCWSTR = w!(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
-const APPS_LIGHT: PCWSTR = w!("AppsUseLightTheme");
-const SYSTEM_LIGHT: PCWSTR = w!("SystemUsesLightTheme");
+use crate::widgets::timer::{MAX_MINUTES, MIN_MINUTES, TimerKind};
 
 /// An executable Search command.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -25,6 +18,7 @@ pub enum Command {
     /// Informational row when typing "brightness" without a number.
     BrightnessInfo,
     SetTheme { light: bool },
+    StartTimer { kind: TimerKind, minutes: u32 },
     AddNote(String),
     AddTodo(String),
 }
@@ -46,6 +40,8 @@ pub enum CommandQuery {
     MuteToggle,
     Brightness(Option<u8>),
     Theme(ThemeReq),
+    StartFocus(Option<u32>),
+    StartBreak(Option<u32>),
     AddNote(String),
     AddTodo(String),
 }
@@ -67,6 +63,9 @@ pub struct CommandState {
     pub brightness: Option<u8>,
     /// Whether Windows apps currently use the light theme, once read.
     pub light_theme: Option<bool>,
+    /// Default `(focus, break)` minutes when the Widgets tab is enabled; `None`
+    /// hides focus/break commands in Search.
+    pub timer: Option<(u32, u32)>,
 }
 
 const AUDIO_WORDS: &[&str] = &["ses", "sound", "volume", "audio", "hoparlör", "kulaklık"];
@@ -75,6 +74,25 @@ const BRIGHT_WORDS: &[&str] = &["parlaklık", "parlak", "brightness"];
 const DARK_WORDS: &[&str] = &["karanlık", "karanlık mod", "koyu", "koyu tema", "dark", "dark mode"];
 const LIGHT_WORDS: &[&str] = &["aydınlık", "aydınlık mod", "açık tema", "light", "light mode"];
 const THEME_WORDS: &[&str] = &["tema", "theme"];
+const FOCUS_WORDS: &[&str] = &["odak", "pomodoro", "focus"];
+const BREAK_WORDS: &[&str] = &["mola", "break"];
+
+/// Parses a duration token into `1..=180` (clamping `<= 0` to 1 and large
+/// numbers to 180).
+pub fn parse_minutes(tok: &str) -> Option<u32> {
+    let (neg, digits) = match tok.strip_prefix('-') {
+        Some(d) => (true, d),
+        None => (false, tok),
+    };
+    if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    if neg {
+        return Some(MIN_MINUTES);
+    }
+    let val = digits.parse::<u64>().unwrap_or(u64::from(MAX_MINUTES));
+    Some(val.clamp(u64::from(MIN_MINUTES), u64::from(MAX_MINUTES)) as u32)
+}
 
 /// Parses `"40"`, `"%40"`, `"40%"` into `0..=100` (clamping negatives to 0 and
 /// large numbers to 100).
@@ -115,6 +133,18 @@ pub fn parse(q: &str) -> Vec<CommandQuery> {
 
     let folded = fold(trimmed);
     let mut words: Vec<&str> = folded.split_whitespace().collect();
+    // Focus/break take minutes in 1..=180 rather than a 0..=100 percentage.
+    if words.len() == 2 && words[0].chars().count() >= 3
+        && let Some(mins) = parse_minutes(words[1])
+    {
+        let hit_word = |list: &[&str]| list.iter().any(|w| fold(w).starts_with(words[0]));
+        if hit_word(FOCUS_WORDS) {
+            return vec![CommandQuery::StartFocus(Some(mins))];
+        }
+        if hit_word(BREAK_WORDS) {
+            return vec![CommandQuery::StartBreak(Some(mins))];
+        }
+    }
     let num = if words.len() >= 2 { words.last().and_then(|w| parse_percent(w)) } else { None };
     if num.is_some() {
         words.pop();
@@ -159,6 +189,12 @@ pub fn parse(q: &str) -> Vec<CommandQuery> {
             if bright {
                 out.push(CommandQuery::Brightness(None));
             }
+            if hit(FOCUS_WORDS) {
+                out.push(CommandQuery::StartFocus(None));
+            }
+            if hit(BREAK_WORDS) {
+                out.push(CommandQuery::StartBreak(None));
+            }
         }
     }
     out
@@ -183,11 +219,6 @@ pub fn theme_target(req: ThemeReq, light_now: bool) -> Option<bool> {
         ThemeReq::Light => (!light_now).then_some(true),
         ThemeReq::Toggle => Some(!light_now),
     }
-}
-
-/// Registry DWORD value to light-theme flag (`0` or missing is dark).
-pub fn light_from_dword(v: Option<u32>) -> bool {
-    v.is_some_and(|v| v != 0)
 }
 
 /// Builds the result rows for `q` given the current known `state`.
@@ -249,6 +280,24 @@ pub fn rows(q: &str, state: &CommandState) -> Vec<Found> {
                 let name = if target_light { tr("Switch to light mode") } else { tr("Switch to dark mode") }.into();
                 out.push(Found { name, detail: tr("Theme").into(), target });
             }
+            CommandQuery::StartFocus(mins) => {
+                let Some((default_focus, _)) = state.timer else { continue };
+                let m = mins.unwrap_or(default_focus);
+                out.push(Found {
+                    name: trf("Start focus: {} min", &[&m]),
+                    detail: tr("Timer").into(),
+                    target: Target::Command(Command::StartTimer { kind: TimerKind::Focus, minutes: m }),
+                });
+            }
+            CommandQuery::StartBreak(mins) => {
+                let Some((_, default_break)) = state.timer else { continue };
+                let m = mins.unwrap_or(default_break);
+                out.push(Found {
+                    name: trf("Start break: {} min", &[&m]),
+                    detail: tr("Timer").into(),
+                    target: Target::Command(Command::StartTimer { kind: TimerKind::Break, minutes: m }),
+                });
+            }
             CommandQuery::AddNote(text) => {
                 out.push(Found {
                     name: trf("Add note: {}", &[&text]),
@@ -303,31 +352,6 @@ pub fn read_brightness() -> Option<u8> {
 pub fn set_brightness(pct: u8) -> Option<u8> {
     let pct = pct.min(100);
     Display::new().set_brightness(f32::from(pct) / 100.0).then_some(pct)
-}
-
-/// Reads whether Windows apps currently use the light theme.
-pub fn read_light_theme() -> bool {
-    light_from_dword(registry::read_number(PERSONALIZE_KEY, APPS_LIGHT))
-}
-
-/// Switches Windows app and system themes and notifies open windows.
-/// Run on a worker thread: the broadcast may wait up to a second per hung window.
-pub fn set_light_theme(light: bool) -> Result<(), String> {
-    let v = u32::from(light);
-    registry::write_number(PERSONALIZE_KEY, APPS_LIGHT, v)?;
-    registry::write_number(PERSONALIZE_KEY, SYSTEM_LIGHT, v)?;
-    unsafe {
-        SendMessageTimeoutW(
-            HWND_BROADCAST,
-            WM_SETTINGCHANGE,
-            WPARAM(0),
-            LPARAM(w!("ImmersiveColorSet").as_ptr() as isize),
-            SMTO_ABORTIFHUNG,
-            1000,
-            None,
-        );
-    }
-    Ok(())
 }
 
 #[cfg(test)]
@@ -477,5 +501,76 @@ mod tests {
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].target, Target::Command(Command::AddNote("Toplantı ÇARŞAMBA 14:00".into())));
         assert_eq!(rows[0].detail, "Notes");
+    }
+
+    #[test]
+    fn focus_and_break_commands_parse_and_clamp_minutes() {
+        assert_eq!(parse("odak"), vec![StartFocus(None)]);
+        assert_eq!(parse("pomodoro"), vec![StartFocus(None)]);
+        assert_eq!(parse("focus"), vec![StartFocus(None)]);
+        assert_eq!(parse("ODAK 50"), vec![StartFocus(Some(50))]);
+        assert_eq!(parse("mola"), vec![StartBreak(None)]);
+        assert_eq!(parse("mola 10"), vec![StartBreak(Some(10))]);
+        assert_eq!(parse("break"), vec![StartBreak(None)]);
+        assert_eq!(parse("break 3"), vec![StartBreak(Some(3))]);
+        assert_eq!(parse("odak 0"), vec![StartFocus(Some(1))]);
+        assert_eq!(parse("odak -5"), vec![StartFocus(Some(1))]);
+        assert_eq!(parse("odak 500"), vec![StartFocus(Some(180))]);
+        assert_eq!(parse("odak 99999999999999999999999"), vec![StartFocus(Some(180))]);
+        assert!(parse("odak xyz").is_empty());
+        assert!(parse("odak 25 fazla").is_empty());
+        assert!(parse("od").is_empty());
+        assert!(parse("mo").is_empty());
+    }
+
+    #[test]
+    fn focus_and_break_rows_follow_widgets_availability_and_defaults() {
+        // Hidden when the Widgets tab is off.
+        let hidden = CommandState::default();
+        for q in ["odak", "odak 50", "mola 10", "focus", "break 3"] {
+            assert!(rows(q, &hidden).is_empty(), "{q}");
+        }
+        let enabled = CommandState { timer: Some((45, 10)), ..CommandState::default() };
+        assert_eq!(rows("odak", &enabled)[0].target, Target::Command(Command::StartTimer { kind: TimerKind::Focus, minutes: 45 }));
+        assert_eq!(rows("odak 50", &enabled)[0].target, Target::Command(Command::StartTimer { kind: TimerKind::Focus, minutes: 50 }));
+        assert_eq!(rows("mola", &enabled)[0].target, Target::Command(Command::StartTimer { kind: TimerKind::Break, minutes: 10 }));
+        assert_eq!(rows("mola 10", &enabled)[0].target, Target::Command(Command::StartTimer { kind: TimerKind::Break, minutes: 10 }));
+        assert_eq!(rows("focus", &enabled)[0].target, Target::Command(Command::StartTimer { kind: TimerKind::Focus, minutes: 45 }));
+        assert_eq!(rows("break 3", &enabled)[0].target, Target::Command(Command::StartTimer { kind: TimerKind::Break, minutes: 3 }));
+        assert_eq!(rows("odak 0", &enabled)[0].target, Target::Command(Command::StartTimer { kind: TimerKind::Focus, minutes: 1 }));
+        assert_eq!(rows("odak 500", &enabled)[0].target, Target::Command(Command::StartTimer { kind: TimerKind::Focus, minutes: 180 }));
+        assert!(rows("odak xyz", &enabled).is_empty());
+    }
+
+    #[test]
+    fn focus_and_break_words_match_from_three_letters_and_leave_other_commands_alone() {
+        assert_eq!(parse("foc 5"), vec![StartFocus(Some(5))]);
+        assert_eq!(parse("pom 30"), vec![StartFocus(Some(30))]);
+        assert_eq!(parse("bre 3"), vec![StartBreak(Some(3))]);
+        assert_eq!(parse("mol 2"), vec![StartBreak(Some(2))]);
+        assert_eq!(parse("Mola 10"), vec![StartBreak(Some(10))]);
+        assert_eq!(parse("pom"), vec![StartFocus(None)]);
+        assert_eq!(parse("bre"), vec![StartBreak(None)]);
+        assert!(parse("od 5").is_empty());
+        // A percentage is not a duration, and a longer word is not a prefix.
+        assert!(parse("odak %50").is_empty());
+        assert!(parse("breeze 5").is_empty());
+        assert!(parse("breeze").is_empty());
+        // Volume and brightness numbers still parse as before.
+        assert_eq!(parse("ses 40"), vec![SetVolume(40)]);
+        assert_eq!(parse("parlaklık 150"), vec![Brightness(Some(100))]);
+    }
+
+    #[test]
+    fn theme_words_still_offer_the_same_rows_after_the_theme_code_moved() {
+        assert_eq!(parse("karanlık"), vec![Theme(ThemeReq::Dark)]);
+        assert_eq!(parse("aydınlık"), vec![Theme(ThemeReq::Light)]);
+        assert_eq!(parse("tema"), vec![Theme(ThemeReq::Toggle)]);
+        assert!(needs_theme(&parse("dark")));
+        assert!(!light_from_dword(None) && light_from_dword(Some(1)));
+        let dark_now = CommandState { light_theme: Some(false), ..CommandState::default() };
+        assert!(rows("karanlık", &dark_now).is_empty(), "already dark: nothing to offer");
+        let r = rows("tema", &dark_now);
+        assert_eq!(r[0].target, Target::Command(Command::SetTheme { light: true }));
     }
 }

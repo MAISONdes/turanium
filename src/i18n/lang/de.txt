@@ -754,3 +754,16 @@ Workspace profiles	Arbeitsbereich-Profile
 Your snippets	Ihre Textbausteine
 {} / {} opened	{} / {} geöffnet
 {} items	{} Elemente
+Break	Pause
+Break finished	Pause beendet
+Break time	Pausenzeit
+Dark mode	Dunkler Modus
+Focus	Fokus
+Focus finished	Fokus beendet
+Focus time	Fokuszeit
+Minutes for each focus session in the Widgets tab	Minuten pro Fokussitzung im Widgets-Tab
+Minutes for the break after a focus session	Minuten für die Pause nach einer Fokussitzung
+Ready to focus	Bereit für Fokus
+Start break: {} min	Pause starten: {} Min.
+Start focus: {} min	Fokus starten: {} Min.
+{} min break started	{} Min. Pause gestartet

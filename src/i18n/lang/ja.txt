@@ -754,3 +754,16 @@ Workspace profiles	ワークスペースプロファイル
 Your snippets	保存したスニペット
 {} / {} opened	{} / {} 件を開きました
 {} items	{} 件
+Break	休憩
+Break finished	休憩終了
+Break time	休憩時間
+Dark mode	ダークモード
+Focus	集中
+Focus finished	集中終了
+Focus time	集中時間
+Minutes for each focus session in the Widgets tab	ウィジェットタブの各集中セッションの分数
+Minutes for the break after a focus session	集中セッション後の休憩の分数
+Ready to focus	集中の準備完了
+Start break: {} min	休憩を開始: {} 分
+Start focus: {} min	集中を開始: {} 分
+{} min break started	{} 分の休憩が始まりました

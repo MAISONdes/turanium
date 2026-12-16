@@ -754,3 +754,16 @@ Workspace profiles	Hồ sơ không gian làm việc
 Your snippets	Đoạn văn tắt của bạn
 {} / {} opened	Đã mở {} / {}
 {} items	{} mục
+Break	Nghỉ
+Break finished	Hết giờ nghỉ
+Break time	Thời gian nghỉ
+Dark mode	Chế độ tối
+Focus	Tập trung
+Focus finished	Hết giờ tập trung
+Focus time	Thời gian tập trung
+Minutes for each focus session in the Widgets tab	Số phút cho mỗi phiên tập trung trong thẻ Tiện ích
+Minutes for the break after a focus session	Số phút nghỉ sau một phiên tập trung
+Ready to focus	Sẵn sàng tập trung
+Start break: {} min	Bắt đầu nghỉ: {} phút
+Start focus: {} min	Bắt đầu tập trung: {} phút
+{} min break started	Đã bắt đầu nghỉ {} phút

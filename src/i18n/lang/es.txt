@@ -754,3 +754,16 @@ Workspace profiles	Perfiles de espacio de trabajo
 Your snippets	Tus fragmentos
 {} / {} opened	{} / {} abiertos
 {} items	{} elementos
+Break	Descanso
+Break finished	Descanso terminado
+Break time	Duración del descanso
+Dark mode	Modo oscuro
+Focus	Enfoque
+Focus finished	Enfoque terminado
+Focus time	Duración del enfoque
+Minutes for each focus session in the Widgets tab	Minutos por cada sesión de enfoque en la pestaña Widgets
+Minutes for the break after a focus session	Minutos para el descanso tras una sesión de enfoque
+Ready to focus	Listo para enfocar
+Start break: {} min	Iniciar descanso: {} min
+Start focus: {} min	Iniciar enfoque: {} min
+{} min break started	Descanso de {} min iniciado

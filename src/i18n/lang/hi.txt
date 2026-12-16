@@ -754,3 +754,16 @@ Workspace profiles	वर्कस्पेस प्रोफ़ाइल
 Your snippets	आपके स्निपेट
 {} / {} opened	{} / {} खुले
 {} items	{} आइटम
+Break	ब्रेक
+Break finished	ब्रेक समाप्त
+Break time	ब्रेक समय
+Dark mode	डार्क मोड
+Focus	फ़ोकस
+Focus finished	फ़ोकस समाप्त
+Focus time	फ़ोकस समय
+Minutes for each focus session in the Widgets tab	विजेट्स टैब में हर फ़ोकस सत्र के मिनट
+Minutes for the break after a focus session	फ़ोकस सत्र के बाद ब्रेक के मिनट
+Ready to focus	फ़ोकस के लिए तैयार
+Start break: {} min	ब्रेक शुरू करें: {} मि.
+Start focus: {} min	फ़ोकस शुरू करें: {} मि.
+{} min break started	{} मिनट का ब्रेक शुरू हुआ

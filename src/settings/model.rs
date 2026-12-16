@@ -475,6 +475,16 @@ pub fn pages() -> Vec<Page> {
                             get: |c| c.widgets.units.name(),
                         },
                     ),
+                    row(
+                        k!("Focus time"),
+                        k!("Minutes for each focus session in the Widgets tab"),
+                        slider("widgets", "focus_minutes", 5.0, 90.0, 5.0, "", |c| c.widgets.focus_minutes.clamp(5, 90) as f32),
+                    ),
+                    row(
+                        k!("Break time"),
+                        k!("Minutes for the break after a focus session"),
+                        slider("widgets", "break_minutes", 1.0, 30.0, 1.0, "", |c| c.widgets.break_minutes.clamp(1, 30) as f32),
+                    ),
                     row(k!("Task Manager rows"), k!("Apps listed in the Task Manager tab"), slider("taskmgr", "rows", 4.0, 12.0, 1.0, "", |c| c.taskmgr.rows as f32)).apart(),
                     row(
                         k!("Task Manager order"),
