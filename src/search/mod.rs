@@ -3,16 +3,40 @@
 //! out, and only when it is picked.
 
 pub mod calc;
+pub mod commands;
 pub mod index;
 pub mod pages;
 pub mod panel;
+pub mod pathopen;
 pub mod recent;
 pub mod shell;
+pub mod url;
 
 use std::collections::HashMap;
 
 use crate::i18n::{Lang, tr, trf};
 use pages::PAGES;
+
+/// Lowercase and fold Turkish diacritics so ASCII typing matches Turkish words
+/// (e.g. "parlaklik" matches "parlaklık", "ISIK" matches "Işık").
+pub fn fold(s: &str) -> String {
+    s.trim().chars().flat_map(fold_char).collect()
+}
+
+fn fold_char(c: char) -> impl Iterator<Item = char> {
+    c.to_lowercase()
+        // 'İ'.to_lowercase() yields 'i' followed by U+0307 combining dot above.
+        .filter(|c| *c != '\u{307}')
+        .map(|c| match c {
+            'ı' => 'i',
+            'ğ' => 'g',
+            'ü' => 'u',
+            'ş' => 's',
+            'ö' => 'o',
+            'ç' => 'c',
+            c => c,
+        })
+}
 
 /// An app from Windows' Applications folder.
 #[derive(Clone, Debug, PartialEq)]
@@ -31,8 +55,12 @@ pub enum Target {
     File(String),
     /// The words to look for on the web.
     Web(String),
+    /// A typed web address, opened directly in the default browser.
+    Link(String),
     /// The answer to a typed sum, to copy.
     Answer(String),
+    /// A typed quick command (volume, brightness, theme, note, task).
+    Command(commands::Command),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -54,11 +82,11 @@ impl Found {
         }
     }
 
-    /// What it is, as shown: a file's folder as it is, "App" and
-    /// "Settings" in the current language.
+    /// What it is, as shown: a file's folder or pre-formatted command detail
+    /// as it is, "App", "Settings" and "Link" in the current language.
     pub fn shown_detail(&self) -> &str {
         match self.target {
-            Target::File(_) => &self.detail,
+            Target::File(_) | Target::Command(_) => &self.detail,
             _ => tr(&self.detail),
         }
     }
@@ -73,6 +101,28 @@ pub enum News {
     Files { asked: u64, paths: Option<Vec<String>> },
     /// An icon's pixels (premultiplied BGRA), by what it belongs to.
     Icon { of: String, size: (u32, u32), pixels: Vec<u8> },
+    /// Directory listing for a typed local path query.
+    Path { asked: u64, query: String, listing: pathopen::PathListing },
+    /// Current speaker volume (0..=100) and mute flag, or `None` without a device.
+    Audio(Option<(u8, bool)>),
+    /// Current screen brightness (0..=100), or `None` when unsupported.
+    Brightness(Option<u8>),
+    /// Current Windows light-theme flag.
+    LightTheme(bool),
+    /// Outcome of a `Ctrl+Shift+Enter` elevated launch.
+    AdminDone { asked: u64, index: usize, found: Found, outcome: shell::AdminOutcome },
+    /// Outcome of running a typed command on a worker thread.
+    CommandDone {
+        cmd: commands::Command,
+        ok: bool,
+        volume: Option<(u8, bool)>,
+        brightness: Option<u8>,
+        light_theme: Option<bool>,
+    },
+    /// A note added from Search, so an already-loaded Notes tab reloads it.
+    NoteAdded(crate::notes::Note),
+    /// A task added from Search, so an already-loaded Todo tab reloads it.
+    TodoAdded(crate::todo::Todo),
 }
 
 /// Most results kept.
@@ -239,13 +289,57 @@ fn local_page(lang: Lang, query: &str) -> Option<&'static str> {
 /// The results for `query`, the best first. `files` are paths that already
 /// match, the newest first.
 pub fn rank(apps: &[AppItem], files: &[String], query: &str) -> Vec<Found> {
-    rank_in(apps, files, query, crate::i18n::current())
+    rank_with_in(apps, files, query, None, &commands::CommandState::default(), crate::i18n::current())
 }
 
+/// Like `rank`, including background path suggestions and live command state.
+pub fn rank_with(
+    apps: &[AppItem],
+    files: &[String],
+    query: &str,
+    path: Option<&pathopen::PathListing>,
+    state: &commands::CommandState,
+) -> Vec<Found> {
+    rank_with_in(apps, files, query, path, state, crate::i18n::current())
+}
+
+#[cfg(test)]
 fn rank_in(apps: &[AppItem], files: &[String], query: &str, lang: Lang) -> Vec<Found> {
+    rank_with_in(apps, files, query, None, &commands::CommandState::default(), lang)
+}
+
+fn path_rows(pq: &pathopen::PathQuery, listing: Option<&pathopen::PathListing>) -> Vec<Found> {
+    if pq.is_network {
+        return vec![Found { name: pq.path.clone(), detail: tr("Network path").into(), target: Target::File(pq.path.clone()) }];
+    }
+    let Some(listing) = listing else { return Vec::new() };
+    let mut out = Vec::new();
+    if let Some(is_dir) = listing.direct {
+        let detail = if is_dir { tr("Folder") } else { tr("File") };
+        out.push(Found { name: pq.path.clone(), detail: detail.into(), target: Target::File(pq.path.clone()) });
+    }
+    for entry in listing.entries.iter().take(pathopen::MAX_SUGGESTIONS) {
+        let name = if entry.is_dir { format!("{}\\", entry.name) } else { entry.name.clone() };
+        let detail = if entry.is_dir { tr("Folder") } else { tr("File") };
+        out.push(Found { name, detail: detail.into(), target: Target::File(entry.path.clone()) });
+    }
+    out
+}
+
+fn rank_with_in(
+    apps: &[AppItem],
+    files: &[String],
+    query: &str,
+    path: Option<&pathopen::PathListing>,
+    state: &commands::CommandState,
+    lang: Lang,
+) -> Vec<Found> {
     let query = query.trim();
     if query.is_empty() {
         return Vec::new();
+    }
+    if let Some(pq) = pathopen::parse(query) {
+        return path_rows(&pq, path);
     }
     let of_apps = apps.iter().filter_map(|a| {
         let s = score(&a.name, query)?;
@@ -270,12 +364,30 @@ fn rank_in(apps: &[AppItem], files: &[String], query: &str, lang: Lang) -> Vec<F
         let s = score(name, query).unwrap_or(40).max(10);
         (*times <= SAME_NAME).then(|| (s + FILE_AFTER, Found { name: name.into(), detail: short_folder(dir), target: Target::File(path.clone()) }))
     });
-    let mut all: Vec<(u32, Found)> = of_apps.chain(of_pages).chain(of_files).collect();
-    // Equals keep their order (files: the newest first).
-    all.sort_by_key(|(s, _)| *s);
-    let web = Found { name: trf("Search the web for “{}”", &[&query]), detail: String::new(), target: Target::Web(query.into()) };
+    let link = url::detect(query).map(|addr| Found { name: trf("Open {}", &[&addr]), detail: k!("Link").into(), target: Target::Link(addr) });
     let answer = calc::eval(query).map(|v| Found { name: format!("= {}", calc::shown(v)), detail: k!("Copy").into(), target: Target::Answer(calc::shown(v)) });
-    answer.into_iter().chain(all.into_iter().map(|(_, f)| f).take(MOST)).chain([web]).collect()
+    let cmds = commands::rows(query, state);
+    // Commands sit after apps and settings pages, and ahead of files and web search.
+    let body: Vec<Found> = if cmds.is_empty() {
+        let mut all: Vec<(u32, Found)> = of_apps.chain(of_pages).chain(of_files).collect();
+        // Equals keep their order (files: the newest first).
+        all.sort_by_key(|(s, _)| *s);
+        all.into_iter().map(|(_, f)| f).take(MOST).collect()
+    } else {
+        let mut ahead: Vec<(u32, Found)> = of_apps.chain(of_pages).collect();
+        ahead.sort_by_key(|(s, _)| *s);
+        let mut after: Vec<(u32, Found)> = of_files.collect();
+        after.sort_by_key(|(s, _)| *s);
+        ahead
+            .into_iter()
+            .map(|(_, f)| f)
+            .chain(cmds)
+            .chain(after.into_iter().map(|(_, f)| f))
+            .take(MOST)
+            .collect()
+    };
+    let web = Found { name: trf("Search the web for “{}”", &[&query]), detail: String::new(), target: Target::Web(query.into()) };
+    link.into_iter().chain(answer).chain(body).chain([web]).collect()
 }
 
 #[cfg(test)]
@@ -454,5 +566,115 @@ mod tests {
         assert_eq!(local_page(Lang::Tr, "koyu"), None);
         assert_eq!(local_page(Lang::Tr, "SAAT DİLİMİ"), Some("Date and time"));
         assert_eq!(local_page(Lang::Fr, "fond d'écran"), Some("Background"));
+    }
+
+    #[test]
+    fn a_web_link_comes_first_while_file_names_and_numbers_are_not_links() {
+        let r = rank(&[], &[], "github.com");
+        assert_eq!(r[0].target, Target::Link("https://github.com".into()));
+        assert_eq!(r[0].name, "Open https://github.com");
+        assert_eq!(r[0].detail, "Link");
+        assert_eq!(r.last().unwrap().target, Target::Web("github.com".into()));
+
+        for non_link in ["main.rs", "notes.md", "1.5"] {
+            assert!(rank(&[], &[], non_link).iter().all(|f| !matches!(f.target, Target::Link(_))), "{non_link}");
+        }
+    }
+
+    #[test]
+    fn a_recognised_path_omits_the_web_search_row_and_lists_entries() {
+        let listing = pathopen::PathListing {
+            direct: Some(true),
+            entries: vec![
+                pathopen::PathEntry { path: r"C:\Users\Public\Desktop".into(), name: "Desktop".into(), is_dir: true },
+                pathopen::PathEntry { path: r"C:\Users\Public\readme.txt".into(), name: "readme.txt".into(), is_dir: false },
+            ],
+        };
+        let r = rank_with(&[], &[], r"C:\Users\Public\", Some(&listing), &commands::CommandState::default());
+        assert_eq!(r.len(), 3);
+        assert_eq!(r[0].target, Target::File(r"C:\Users\Public\".into()));
+        assert_eq!(r[0].detail, "Folder");
+        assert_eq!((r[1].name.as_str(), r[1].detail.as_str()), ("Desktop\\", "Folder"));
+        assert_eq!((r[2].name.as_str(), r[2].detail.as_str()), ("readme.txt", "File"));
+        assert!(r.iter().all(|f| !matches!(f.target, Target::Web(_))));
+
+        let net = rank_with(&[], &[], r"\\server\share", None, &commands::CommandState::default());
+        assert_eq!(net.len(), 1);
+        assert_eq!((net[0].detail.as_str(), &net[0].target), ("Network path", &Target::File(r"\\server\share".into())));
+    }
+
+    #[test]
+    fn at_most_eight_completions_follow_the_typed_path() {
+        let entries: Vec<_> = (0..12).map(|i| pathopen::PathEntry { path: format!(r"D:\Demo\f{i:02}"), name: format!("f{i:02}"), is_dir: false }).collect();
+        let listing = pathopen::PathListing { direct: None, entries };
+        let r = rank_with(&[], &[], r"D:\Demo\f", Some(&listing), &commands::CommandState::default());
+        assert_eq!(r.len(), pathopen::MAX_SUGGESTIONS);
+        // Until the listing has come, a local path shows nothing (and no web row).
+        assert!(rank_with(&[], &[], r"D:\Demo\f", None, &commands::CommandState::default()).is_empty());
+        // A link is never shown for a path, and a path never for a link.
+        assert!(r.iter().all(|f| !matches!(f.target, Target::Link(_) | Target::Web(_))));
+        assert!(rank(&[], &[], "github.com").iter().all(|f| !matches!(f.target, Target::File(_))));
+    }
+
+    #[test]
+    fn a_link_stays_ahead_of_apps_and_the_web_row_stays_last() {
+        let r = rank(&[app("Github Desktop")], &[], "github.com");
+        assert!(matches!(r[0].target, Target::Link(_)));
+        assert!(matches!(r.last().unwrap().target, Target::Web(_)));
+        let r = rank(&[], &[], "localhost:3000");
+        assert_eq!(r[0].target, Target::Link("http://localhost:3000".into()));
+        let r = rank(&[], &[], "192.168.1.10:8080");
+        assert_eq!(r[0].target, Target::Link("http://192.168.1.10:8080".into()));
+    }
+
+    #[test]
+    fn commands_appear_ahead_of_apps_and_web_search() {
+        let state = commands::CommandState {
+            audio: commands::AudioState::Ready(50, false),
+            brightness: Some(70),
+            light_theme: Some(true),
+        };
+        let r = rank_with(&[app("Settings")], &[], "ses 40", None, &state);
+        assert_eq!(r[0].target, Target::Command(commands::Command::SetVolume(40)));
+        assert_eq!(r.last().unwrap().target, Target::Web("ses 40".into()));
+
+        let r = rank_with(&[], &[], "karanlık", None, &state);
+        assert_eq!(r[0].target, Target::Command(commands::Command::SetTheme { light: false }));
+
+        let r = rank_with(&[], &[], "not deneme", None, &state);
+        assert_eq!(r[0].target, Target::Command(commands::Command::AddNote("deneme".into())));
+
+        let r = rank_with(&[], &[], "yap deneme", None, &state);
+        assert_eq!(r[0].target, Target::Command(commands::Command::AddTodo("deneme".into())));
+    }
+
+    #[test]
+    fn commands_sit_behind_matching_apps_and_settings_and_ahead_of_files() {
+        let state = commands::CommandState {
+            audio: commands::AudioState::Ready(50, false),
+            brightness: Some(70),
+            light_theme: Some(true),
+        };
+        let files = [r"D:\docs\not defteri.txt".to_string()];
+        let r = rank_with(&[app("Not Defteri")], &files, "not defteri", None, &state);
+        assert_eq!(r[0].target, Target::App("id-Not Defteri".into()));
+        assert_eq!(r[1].target, Target::Command(commands::Command::AddNote("defteri".into())));
+        assert_eq!(r[2].target, Target::File(r"D:\docs\not defteri.txt".into()));
+        assert_eq!(r[3].target, Target::Web("not defteri".into()));
+
+        // A matching settings page also stays ahead of the command, while files follow it.
+        let r = rank_with(&[], &[r"D:\audio\sound.wav".to_string()], "sound", None, &state);
+        assert_eq!(r[0].target, Target::Page("ms-settings:sound"));
+        let cmd_at = r.iter().position(|f| matches!(f.target, Target::Command(commands::Command::ToggleMute))).unwrap();
+        let file_at = r.iter().position(|f| matches!(f.target, Target::File(_))).unwrap();
+        assert!(cmd_at > 0 && cmd_at < file_at);
+
+        // With no matching app or page, the command stands first.
+        let r = rank_with(&[app("Not Defteri")], &[], "karanlık", None, &state);
+        assert_eq!(r[0].target, Target::Command(commands::Command::SetTheme { light: false }));
+
+        // Two-letter prefixes never surface commands.
+        let r = rank_with(&[], &[], "ko", None, &state);
+        assert!(r.iter().all(|f| !matches!(f.target, Target::Command(_))));
     }
 }

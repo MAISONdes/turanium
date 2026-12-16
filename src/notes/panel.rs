@@ -73,6 +73,21 @@ impl NotesPanel {
         self.open_note(0);
     }
 
+    /// Syncs a note saved from Search into an already-loaded panel so a later
+    /// save never overwrites it.
+    fn on_note_added(&mut self, note: &Note) -> bool {
+        let Some(file) = self.file.clone() else { return false };
+        if self.dirty {
+            if !self.notes.iter().any(|n| n == note) {
+                self.notes.insert(0, note.clone());
+                self.open += 1;
+            }
+        } else {
+            self.load(file);
+        }
+        true
+    }
+
     /// There always is an open one: a blank one when there are none.
     fn open_note(&mut self, i: usize) {
         if self.notes.is_empty() {
@@ -226,8 +241,11 @@ impl Panel for NotesPanel {
         true
     }
 
-    fn on_event(&mut self, _e: &AppEvent, _ctx: &mut Ctx) -> bool {
-        false
+    fn on_event(&mut self, e: &AppEvent, _ctx: &mut Ctx) -> bool {
+        match e {
+            AppEvent::Search(crate::search::News::NoteAdded(note)) => self.on_note_added(note),
+            _ => false,
+        }
     }
 
     /// Only until what was written is kept, or the question is gone.
@@ -350,6 +368,33 @@ mod tests {
         n.delete();
         assert_eq!((n.notes.len(), n.text.text()), (1, ""));
         std::fs::remove_file(kept::test_file("notes-delete")).unwrap();
+    }
+
+    #[test]
+    fn a_note_added_from_search_shows_up_without_clobbering_edits() {
+        let file = kept::test_file("notes-search-sync");
+        let _ = std::fs::remove_file(&file);
+        let mut n = NotesPanel::new();
+        n.load(file.clone());
+        write(&mut n, "existing");
+        n.save(true);
+
+        let added = super::super::append_note(&file, "from search", now_unix_ms()).unwrap().unwrap();
+        assert!(n.on_note_added(&added));
+        assert_eq!(titles(&n), vec!["from search", "existing"]);
+
+        // If the panel has unsaved edits, the incoming note is merged without losing them.
+        write(&mut n, " edited");
+        assert!(n.dirty);
+        let second = super::super::append_note(&file, "second search", now_unix_ms()).unwrap().unwrap();
+        assert!(n.on_note_added(&second));
+        assert_eq!(n.notes[0], second);
+        assert_eq!(n.notes[n.open].text, "from search edited");
+        n.save(true);
+        let reloaded = tidied(&kept::load::<Vec<Note>>(&file));
+        assert!(reloaded.iter().any(|item| item.text == "second search"));
+        assert!(reloaded.iter().any(|item| item.text == "from search edited"));
+        std::fs::remove_file(&file).unwrap();
     }
 
     #[test]

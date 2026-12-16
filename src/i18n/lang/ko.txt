@@ -712,3 +712,20 @@ When a network connects or disconnects	네트워크가 연결되거나 끊길 �
 Bluetooth devices disconnecting	Bluetooth 장치 연결 끊김
 Flux is based on PixelPerch by Rover1218 (MIT licence).	Flux is based on PixelPerch by Rover1218 (MIT licence).
 Notifications need a package identity, which this build doesn't have.	Notifications need a package identity, which this build doesn't have.
+Add note: {}	Add note: {}
+Add task: {}	Add task: {}
+Brightness {}%	Brightness {}%
+Ctrl+Shift+Enter as administrator	Ctrl+Shift+Enter as administrator
+File	File
+Link	Link
+Mute	Mute
+Network path	Network path
+Set brightness to {}%	Set brightness to {}%
+Set volume to {}%	Set volume to {}%
+Switch to dark mode	Switch to dark mode
+Switch to light mode	Switch to light mode
+Type a number, 0–100	Type a number, 0–100
+Unmute	Unmute
+Volume {}%	Volume {}%
+Volume {}% (muted)	Volume {}% (muted)
+This can't be opened as administrator	This can't be opened as administrator

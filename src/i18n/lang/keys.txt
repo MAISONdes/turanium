@@ -14,6 +14,8 @@ Activation
 Add a reminder, e.g. Meeting 15:30
 Add a task, e.g. Pay rent friday
 Add a time, like 6pm or tomorrow
+Add note: {}
+Add task: {}
 Add your own
 Airplane mode
 All
@@ -48,6 +50,7 @@ Bluetooth is off
 Bottom
 Brightness
 Brightness can't be changed on this screen
+Brightness {}%
 Built-in screen
 Busy
 CPU
@@ -111,6 +114,7 @@ Couldn't save the picture
 Couldn't save the picture: {}
 Counts an app's new notifications on its icon
 Ctrl+Print Screen
+Ctrl+Shift+Enter as administrator
 Ctrl+Shift+S
 Ctrl+Space
 DISK
@@ -145,6 +149,7 @@ Events from the calendars you use
 Every screen
 Extend
 Fetched from LRCLIB using only the song title and artist
+File
 File shelf
 Files
 Find an app
@@ -254,6 +259,7 @@ LibreOffice isn't there any more
 LibreOffice took too long
 Light
 Line on Show desktop
+Link
 Links
 Live captions
 Loading controls…
@@ -294,6 +300,7 @@ Mouse
 Move
 Multitasking
 Music
+Mute
 Muted
 Muted apps
 NET
@@ -304,6 +311,7 @@ Needs Office or LibreOffice (free)
 Needs a password: opening Windows' Wi-Fi list
 Network and internet
 Network on the dock
+Network path
 Network speed always shown
 Never
 New note
@@ -456,7 +464,9 @@ Search on the dock
 Search the web for “{}”
 Second screen only
 Secured
+Set brightness to {}%
 Set up
+Set volume to {}%
 Setting up
 Settings
 Settings and clipboard history live here
@@ -500,6 +510,8 @@ Stopped; the rest wasn't converted
 Storage
 Sunset
 Support Flux
+Switch to dark mode
+Switch to light mode
 Synced lyrics
 Tabs
 Task Manager
@@ -552,6 +564,7 @@ These never pop up
 Thin line
 Thin line thickness
 Thin line while music plays
+This can't be opened as administrator
 This file can't be made into that format
 This file can't be read: {}
 This file couldn't be converted
@@ -581,11 +594,13 @@ Turn auto-hide on
 Turn off an app's banners in Windows to see it only here
 Turn on location for desktop apps to see networks
 Turn on the color filter shortcut in Settings once
+Type a number, 0–100
 Type your town to see it here
 Typing
 Under the record: the apps' icons, without their names
 Under “Publish a calendar”, pick a calendar and “Can view all details”, then Publish.
 Unknown title
+Unmute
 Unpin from taskbar
 Unread badges
 Until {}
@@ -605,6 +620,8 @@ Volume
 Volume mixer
 Volume per app
 Volume with the wheel
+Volume {}%
+Volume {}% (muted)
 Volume, Wi-Fi and more in one click
 Wait for this one first
 Wallpaper

@@ -32,6 +32,25 @@ pub fn tidied(notes: &[Note]) -> Vec<Note> {
     out
 }
 
+/// Saves a new note at the top of `file`, returning it unless `text` is blank
+/// or the list is already full.
+pub fn append_note(file: &std::path::Path, text: &str, at_ms: i64) -> std::io::Result<Option<Note>> {
+    let text = text.trim();
+    if text.is_empty() {
+        return Ok(None);
+    }
+    let mut notes = tidied(&crate::kept::load::<Vec<Note>>(file));
+    if notes.len() >= MOST {
+        return Ok(None);
+    }
+    // Sort ahead of existing notes even when added within the same millisecond.
+    let at_ms = at_ms.max(notes.iter().map(|n| n.at_ms + 1).max().unwrap_or(at_ms));
+    let note = Note { text: text.to_string(), at_ms };
+    notes.insert(0, note.clone());
+    crate::kept::save(file, &tidied(&notes))?;
+    Ok(Some(note))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -50,5 +69,18 @@ mod tests {
     fn the_last_written_comes_first_and_blank_ones_go() {
         let n = tidied(&[note("old", 1), note("  ", 9), note("new", 5)]);
         assert_eq!(n, [note("new", 5), note("old", 1)]);
+    }
+
+    #[test]
+    fn appending_a_note_saves_it_first_without_dropping_existing_ones() {
+        let file = crate::kept::test_file("notes-append");
+        let _ = std::fs::remove_file(&file);
+        assert_eq!(append_note(&file, "   ", 10).unwrap(), None);
+        let first = append_note(&file, "first", 10).unwrap().unwrap();
+        let second = append_note(&file, "second", 10).unwrap().unwrap();
+        assert!(second.at_ms > first.at_ms);
+        let loaded = tidied(&crate::kept::load::<Vec<Note>>(&file));
+        assert_eq!(loaded, [second, first]);
+        std::fs::remove_file(&file).unwrap();
     }
 }

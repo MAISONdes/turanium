@@ -28,17 +28,19 @@ enum Kind {
     Page,
     File,
     Web,
+    Link,
 }
 
 impl Entry {
-    /// None: an answer, which is not kept.
+    /// None: answers and commands, which are not kept.
     fn of(f: &Found) -> Option<Entry> {
         let (kind, what) = match &f.target {
             Target::App(id) => (Kind::App, id.as_str()),
             Target::Page(address) => (Kind::Page, *address),
             Target::File(path) => (Kind::File, path.as_str()),
             Target::Web(words) => (Kind::Web, words.as_str()),
-            Target::Answer(_) => return None,
+            Target::Link(url) => (Kind::Link, url.as_str()),
+            Target::Answer(_) | Target::Command(_) => return None,
         };
         Some(Entry { kind, name: f.name.clone(), detail: f.detail.clone(), what: what.into() })
     }
@@ -50,6 +52,7 @@ impl Entry {
             Kind::Page => Target::Page(PAGES.iter().find(|p| p.address == self.what)?.address),
             Kind::File => Target::File(self.what),
             Kind::Web => Target::Web(self.what),
+            Kind::Link => Target::Link(self.what),
         };
         Some(Found { name: self.name, detail: self.detail, target })
     }
@@ -59,6 +62,7 @@ impl Entry {
 fn with(list: &[Found], f: &Found) -> Vec<Found> {
     let name = match &f.target {
         Target::Web(words) => words.clone(),
+        Target::Link(url) => url.clone(),
         _ => f.name.clone(),
     };
     let first = Found { name, ..f.clone() };
@@ -88,7 +92,7 @@ impl Recent {
     }
 
     pub fn add(&mut self, f: &Found) {
-        if matches!(f.target, Target::Answer(_)) {
+        if matches!(f.target, Target::Answer(_) | Target::Command(_)) {
             return;
         }
         self.set(with(&self.list, f));
@@ -161,5 +165,14 @@ mod tests {
         std::fs::write(&file, "{").unwrap();
         assert!(Recent::load(file).list().is_empty());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn links_are_kept_by_address_and_commands_are_not_kept() {
+        let mut r = Recent::default();
+        r.add(&Found { name: "Open https://github.com".into(), detail: "Link".into(), target: Target::Link("https://github.com".into()) });
+        r.add(&Found { name: "Set volume to 40%".into(), detail: "Volume".into(), target: Target::Command(super::super::commands::Command::SetVolume(40)) });
+        assert_eq!(r.list().len(), 1);
+        assert_eq!(r.list()[0].name, "https://github.com");
     }
 }

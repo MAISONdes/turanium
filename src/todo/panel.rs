@@ -74,6 +74,18 @@ impl TodoPanel {
         self.file = Some(file);
     }
 
+    /// Syncs a task saved from Search into an already-loaded panel so a later
+    /// edit never overwrites it.
+    fn on_todo_added(&mut self, item: &Todo) -> bool {
+        let Some(file) = self.file.clone() else { return false };
+        self.load(file);
+        if !self.items.iter().any(|t| t == item) && self.items.len() < MOST {
+            self.items.push(item.clone());
+            self.changed();
+        }
+        true
+    }
+
     fn changed(&mut self) {
         self.items = ordered(&self.items);
         let Some(file) = &self.file else { return };
@@ -236,8 +248,11 @@ impl Panel for TodoPanel {
         true
     }
 
-    fn on_event(&mut self, _e: &AppEvent, _ctx: &mut Ctx) -> bool {
-        false
+    fn on_event(&mut self, e: &AppEvent, _ctx: &mut Ctx) -> bool {
+        match e {
+            AppEvent::Search(crate::search::News::TodoAdded(item)) => self.on_todo_added(item),
+            _ => false,
+        }
     }
 
     fn on_char(&mut self, c: char, _ctx: &mut Ctx) -> bool {
@@ -340,6 +355,23 @@ mod tests {
         let mut t = TodoPanel::new();
         t.items = (0..MOST).map(|i| Todo { text: i.to_string(), due: None, done: false, added_ms: 0 }).collect();
         assert!(!t.add("one too many", NOW));
+    }
+
+    #[test]
+    fn a_task_added_from_search_is_loaded_without_losing_later_edits() {
+        let file = kept::test_file("todo-search-sync");
+        let _ = std::fs::remove_file(&file);
+        let mut t = TodoPanel::new();
+        t.load(file.clone());
+        assert!(t.add("existing", NOW));
+        let added = super::super::append_todo(&file, "pay rent friday", NOW, now_unix_ms() as u64).unwrap().unwrap();
+        assert!(t.on_todo_added(&added));
+        assert_eq!(texts(&t), [("Pay rent", false), ("existing", false)]);
+        // A subsequent toggle persists both tasks.
+        t.toggle(1);
+        let reloaded = ordered(&kept::load::<Vec<Todo>>(&file));
+        assert_eq!(reloaded.len(), 2);
+        std::fs::remove_file(&file).unwrap();
     }
 
     #[test]

@@ -3,21 +3,27 @@
 use std::collections::{HashMap, HashSet};
 
 use windows::Win32::Graphics::Direct2D::ID2D1Bitmap1;
-use windows::Win32::UI::Input::KeyboardAndMouse::{VIRTUAL_KEY, VK_DOWN, VK_LEFT, VK_NEXT, VK_PRIOR, VK_RIGHT, VK_UP};
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    GetKeyState, VIRTUAL_KEY, VK_DOWN, VK_LEFT, VK_NEXT, VK_PRIOR, VK_RIGHT, VK_SHIFT, VK_TAB, VK_UP,
+};
 use windows::Win32::UI::WindowsAndMessaging::{ASFW_ANY, AllowSetForegroundWindow};
 
+use super::commands::{self, AudioState, Command, CommandState};
 use super::index::Files;
+use super::pathopen::{self, PathListing};
 use super::recent::Recent;
-use super::shell::{Shell, show_in_folder};
-use super::{AppItem, Found, News, Target, rank};
+use super::shell::{AdminOutcome, Shell, admin_target, open_admin, show_in_folder};
+use super::{AppItem, Found, News, Target, rank_with};
+use crate::calendar::remind;
+use crate::clipboard::panel::now_unix_ms;
 use crate::clipboard::watch::{Payload, write};
 use crate::config::{Rgba, data_dir};
 use crate::controls::system;
-use crate::events::AppEvent;
+use crate::events::{AppEvent, EventSender};
 use crate::i18n::tr;
 use crate::layout::RectF;
 use crate::log;
-use crate::net::url_encode;
+use crate::net::{self, url_encode};
 use crate::panels::{Ctx, Panel, PanelId};
 use crate::render::image::upload_pbgra;
 use crate::taskbar::pins;
@@ -51,6 +57,20 @@ const GLYPH_WEB: char = '\u{E774}';
 const GLYPH_FORGET: char = '\u{E711}';
 const GLYPH_FOLDER: char = '\u{E838}';
 const GLYPH_SUM: char = '\u{E8EF}';
+const GLYPH_COMMAND: char = '\u{E945}';
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum OpenMode {
+    Normal,
+    /// Ctrl+Enter: reveal a file in Explorer.
+    Show,
+    /// Ctrl+Shift+Enter: run an app or exe/lnk as administrator.
+    Admin,
+}
+
+fn shift_held() -> bool {
+    unsafe { GetKeyState(VK_SHIFT.0.into()) < 0 }
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum SearchAction {
@@ -79,8 +99,8 @@ pub struct SearchPanel {
     selected: usize,
     /// The web row was gone to on purpose: Enter may send the words there.
     web_meant: bool,
-    /// The selected result couldn't be opened.
-    failed: bool,
+    /// Error text key shown on the selected result when opening failed.
+    failed: Option<&'static str>,
     /// The first row on view.
     top: usize,
     rows: usize,
@@ -88,6 +108,17 @@ pub struct SearchPanel {
     icons_asked: HashSet<String>,
     shell: Option<Shell>,
     index: Option<Files>,
+    tx: Option<EventSender>,
+    /// Parent directory, exact query and latest listing for a typed local path.
+    path_dir: Option<String>,
+    path_query: Option<String>,
+    path_listing: Option<PathListing>,
+    /// Live system state for typed commands, fetched lazily off the UI thread.
+    cmd_state: CommandState,
+    audio_asked: bool,
+    bright_asked: bool,
+    bright_supported: Option<bool>,
+    theme_asked: bool,
 }
 
 fn faint(c: Rgba, a: u8) -> Rgba {
@@ -128,22 +159,32 @@ fn moved_across(selected: usize, key: VIRTUAL_KEY, rows: usize, count: usize) ->
     }
 }
 
-/// Whose icon a result shows; settings and the web have a glyph.
+/// Whose icon a result shows; settings, links, commands and the web have a glyph.
 fn icon_of(t: &Target) -> Option<String> {
     match t {
         Target::App(id) => Some(format!("shell:AppsFolder\\{id}")),
-        Target::File(path) => Some(path.clone()),
-        Target::Page(_) | Target::Web(_) | Target::Answer(_) => None,
+        // Never touch UNC shares from the icon loader.
+        Target::File(path) if !path.starts_with("\\\\") => Some(path.clone()),
+        Target::File(_) | Target::Page(_) | Target::Web(_) | Target::Link(_) | Target::Answer(_) | Target::Command(_) => None,
     }
 }
 
-fn glyph_of(t: &Target) -> char {
-    match t {
+fn is_folder_row(f: &Found) -> bool {
+    match &f.target {
+        Target::File(path) => path.starts_with("\\\\") || path.ends_with('\\') || f.name.ends_with('\\') || f.detail == tr("Folder"),
+        _ => false,
+    }
+}
+
+fn glyph_of(f: &Found) -> char {
+    match &f.target {
         Target::App(_) => GLYPH_APP,
         Target::Page(_) => GLYPH_SETTINGS,
+        Target::File(_) if is_folder_row(f) => GLYPH_FOLDER,
         Target::File(_) => GLYPH_FILE,
-        Target::Web(_) => GLYPH_WEB,
+        Target::Web(_) | Target::Link(_) => GLYPH_WEB,
         Target::Answer(_) => GLYPH_SUM,
+        Target::Command(_) => GLYPH_COMMAND,
     }
 }
 
@@ -155,11 +196,17 @@ fn open(t: &Target) -> bool {
     }
     match t {
         Target::App(id) => return pins::launch_app(id),
+        Target::File(path) if path.starts_with("\\\\") => {
+            // Open network paths off the UI thread so an unreachable share never stalls it.
+            let p = path.clone();
+            net::spawn("search-open", move || system::open(&p));
+        }
         Target::File(path) => return pins::launch(path),
         Target::Page(address) => system::open(address),
+        Target::Link(url) => system::open(url),
         Target::Web(words) => system::open(&format!("{WEB}{}", url_encode(words))),
-        // Copied by `run`, which has the window the clipboard needs.
-        Target::Answer(_) => return false,
+        // Handled directly by `run`.
+        Target::Answer(_) | Target::Command(_) => return false,
     }
     true
 }
@@ -182,25 +229,106 @@ impl SearchPanel {
 
     fn look(&mut self) {
         self.asked += 1;
-        if let Some(i) = &self.index {
-            i.ask(self.asked, &self.field.text);
-        }
-        // Until the new files are there, the old ones that still fit stay.
         let text = self.field.text.clone();
-        self.files.retain(|p| super::score(super::split_path(p).0, &text).is_some());
+        if let Some(pq) = pathopen::parse(&text) {
+            self.files.clear();
+            if pq.is_network {
+                self.path_dir = None;
+                self.path_query = None;
+                self.path_listing = None;
+            } else {
+                let dir = pathopen::dir_of(&pq).map(|(d, _)| d.to_string());
+                let same_dir = self
+                    .path_dir
+                    .as_deref()
+                    .zip(dir.as_deref())
+                    .is_some_and(|(a, b)| a.eq_ignore_ascii_case(b));
+                if !same_dir {
+                    self.path_listing = None;
+                    self.path_query = None;
+                } else if let Some(listing) = &self.path_listing {
+                    let exact = self.path_query.as_deref() == Some(text.as_str());
+                    self.path_listing = Some(pathopen::narrow(listing, &pq, exact));
+                    if !exact {
+                        self.path_query = None;
+                    }
+                }
+                self.path_dir = dir;
+                if let Some(tx) = self.tx.clone() {
+                    let asked = self.asked;
+                    let query = text.clone();
+                    net::spawn("search-path", move || {
+                        let listing = pathopen::list(&pq, pathopen::MAX_SUGGESTIONS);
+                        tx.send(AppEvent::Search(News::Path { asked, query, listing }));
+                    });
+                }
+            }
+        } else {
+            self.path_dir = None;
+            self.path_query = None;
+            self.path_listing = None;
+            if let Some(i) = &self.index {
+                i.ask(self.asked, &text);
+            }
+            // Until the new files are there, the old ones that still fit stay.
+            self.files.retain(|p| super::score(super::split_path(p).0, &text).is_some());
+            self.probe_commands(&text);
+        }
         self.selected = 0;
         self.web_meant = false;
         self.refresh();
     }
 
+    fn probe_commands(&mut self, text: &str) {
+        let Some(tx) = self.tx.clone() else { return };
+        let queries = commands::parse(text);
+        if queries.is_empty() {
+            return;
+        }
+        if commands::needs_audio(&queries) && !self.audio_asked {
+            self.audio_asked = true;
+            let tx = tx.clone();
+            net::spawn("search-audio", move || {
+                tx.send(AppEvent::Search(News::Audio(commands::read_audio())));
+            });
+        }
+        if commands::needs_brightness(&queries) && !self.bright_asked && self.bright_supported != Some(false) {
+            self.bright_asked = true;
+            let tx = tx.clone();
+            net::spawn("search-brightness", move || {
+                tx.send(AppEvent::Search(News::Brightness(commands::read_brightness())));
+            });
+        }
+        if commands::needs_theme(&queries) && !self.theme_asked {
+            self.theme_asked = true;
+            net::spawn("search-theme", move || {
+                tx.send(AppEvent::Search(News::LightTheme(commands::read_light_theme())));
+            });
+        }
+    }
+
     fn refresh(&mut self) {
-        self.failed = false;
+        self.failed = None;
         // The same result stays selected when better ones come in above it.
         let was = self.found.get(self.selected).filter(|_| self.selected > 0).cloned();
-        self.found = if self.shows_recent() { self.recent.list().to_vec() } else { rank(&self.apps, &self.files, &self.field.text) };
+        self.found = if self.shows_recent() {
+            self.recent.list().to_vec()
+        } else {
+            rank_with(&self.apps, &self.files, &self.field.text, self.path_listing.as_ref(), &self.cmd_state)
+        };
         self.selected = was.and_then(|w| self.found.iter().position(|f| *f == w)).unwrap_or(0);
         self.top = scrolled(0, self.selected, self.rows.max(1), self.found.len());
         self.want_icons();
+    }
+
+    /// Tab completes a selected local path suggestion (folders get a trailing `\`).
+    fn complete_path(&mut self) -> bool {
+        let Some(listing) = &self.path_listing else { return false };
+        let Some(selected) = self.found.get(self.selected) else { return false };
+        let Some(next) = pathopen::tab_complete(&self.field.text, &selected.target, listing) else { return false };
+        self.field.text = next;
+        self.look();
+        true
     }
 
     /// Nothing is typed.
@@ -221,10 +349,47 @@ impl SearchPanel {
         }
     }
 
-    fn run(&mut self, i: usize, show: bool, ctx: &Ctx) {
+    /// Sets the row warning and returns `false` when `i` cannot run as administrator.
+    fn check_admin(&mut self, i: usize) -> bool {
+        let Some(f) = self.found.get(i) else { return false };
+        if admin_target(&f.target).is_some() {
+            true
+        } else {
+            self.selected = i;
+            self.failed = Some(k!("This can't be opened as administrator"));
+            false
+        }
+    }
+
+    fn run(&mut self, i: usize, mode: OpenMode, ctx: &Ctx) {
         let Some(f) = self.found.get(i).cloned() else { return };
+        if mode == OpenMode::Admin {
+            if !self.check_admin(i) {
+                return;
+            }
+            let asked = self.asked;
+            let tx = ctx.tx.clone();
+            let target = f.target.clone();
+            // ShellExecuteExW needs STA COM and may wait on the UAC prompt.
+            let spawned = std::thread::Builder::new().name("search-admin".into()).spawn(move || {
+                let outcome = open_admin(&target);
+                tx.send(AppEvent::Search(News::AdminDone { asked, index: i, found: f, outcome }));
+            });
+            if let Err(e) = spawned {
+                log::debug(&format!("admin launch thread failed: {e}"));
+                self.selected = i;
+                self.failed = Some(k!("Couldn't be opened"));
+            }
+            return;
+        }
+        if let Target::Command(cmd) = &f.target {
+            self.selected = i;
+            self.failed = None;
+            self.run_command(cmd.clone(), ctx);
+            return;
+        }
         let opened = match &f.target {
-            Target::File(path) if show => {
+            Target::File(path) if mode == OpenMode::Show => {
                 show_in_folder(path);
                 true
             }
@@ -232,7 +397,7 @@ impl SearchPanel {
             t => open(t),
         };
         self.selected = i;
-        self.failed = !opened;
+        self.failed = (!opened).then_some(k!("Couldn't be opened"));
         if opened {
             self.recent.add(&f);
             // The keyboard goes to what opens, not back to the window before.
@@ -241,14 +406,85 @@ impl SearchPanel {
         }
     }
 
+    fn run_command(&mut self, cmd: Command, ctx: &Ctx) {
+        if matches!(cmd, Command::BrightnessInfo) {
+            return;
+        }
+        let tx = ctx.tx.clone();
+        net::spawn("search-cmd", move || match cmd.clone() {
+            Command::SetVolume(n) => {
+                let volume = commands::set_volume(n);
+                tx.send(AppEvent::Search(News::CommandDone { cmd, ok: volume.is_some(), volume, brightness: None, light_theme: None }));
+            }
+            Command::ToggleMute => {
+                let volume = commands::toggle_mute();
+                tx.send(AppEvent::Search(News::CommandDone { cmd, ok: volume.is_some(), volume, brightness: None, light_theme: None }));
+            }
+            Command::SetBrightness(n) => {
+                let brightness = commands::set_brightness(n);
+                tx.send(AppEvent::Search(News::CommandDone { cmd, ok: brightness.is_some(), volume: None, brightness, light_theme: None }));
+            }
+            Command::BrightnessInfo => {}
+            Command::SetTheme { light } => {
+                let ok = match commands::set_light_theme(light) {
+                    Ok(()) => true,
+                    Err(e) => {
+                        log::debug(&format!("theme switch failed: {e}"));
+                        false
+                    }
+                };
+                tx.send(AppEvent::Search(News::CommandDone {
+                    cmd,
+                    ok,
+                    volume: None,
+                    brightness: None,
+                    light_theme: ok.then_some(light),
+                }));
+            }
+            Command::AddNote(text) => {
+                let path = data_dir().join("notes.json");
+                let ok = match crate::notes::append_note(&path, &text, now_unix_ms()) {
+                    Ok(Some(note)) => {
+                        tx.send(AppEvent::Search(News::NoteAdded(note)));
+                        true
+                    }
+                    Ok(None) => false,
+                    Err(e) => {
+                        log::debug(&format!("adding note from search failed: {e}"));
+                        false
+                    }
+                };
+                tx.send(AppEvent::Search(News::CommandDone { cmd, ok, volume: None, brightness: None, light_theme: None }));
+            }
+            Command::AddTodo(text) => {
+                let path = data_dir().join("todos.json");
+                let ok = match crate::todo::append_todo(&path, &text, remind::now(), now_unix_ms() as u64) {
+                    Ok(Some(item)) => {
+                        tx.send(AppEvent::Search(News::TodoAdded(item)));
+                        true
+                    }
+                    Ok(None) => false,
+                    Err(e) => {
+                        log::debug(&format!("adding todo from search failed: {e}"));
+                        false
+                    }
+                };
+                tx.send(AppEvent::Search(News::CommandDone { cmd, ok, volume: None, brightness: None, light_theme: None }));
+            }
+        });
+    }
+
     /// Enter: the selected result. The web row only when it was gone to: it
     /// may be there alone because the files haven't come yet, and a file's
     /// name is nobody else's business.
-    fn enter(&mut self, show: bool, ctx: &Ctx) {
-        if self.waits_for_word() {
+    fn enter(&mut self, mode: OpenMode, ctx: &Ctx) {
+        if self.waits_for_word() && mode != OpenMode::Admin {
             self.web_meant = true;
         } else {
-            self.run(self.selected, show, ctx);
+            if mode == OpenMode::Admin {
+                self.web_meant = true;
+            }
+            self.run(self.selected, mode, ctx);
         }
     }
 
@@ -273,14 +509,24 @@ impl SearchPanel {
             hits.push(HitRegion { rect: b, action: Action::Search(SearchAction::Show(i)), drag: false });
             right = b.x - 4.0;
         }
+        let detail = match self.failed {
+            Some(err) if here => tr(err),
+            _ => f.shown_detail(),
+        };
+        let detail_st = TextStyle { size: 11.5, color: theme.subtext, align: Align::Right, ..TextStyle::default() };
         let name_st = TextStyle { size: 13.0, weight: if here { 600 } else { 400 }, color: theme.text, ..TextStyle::default() };
-        let name_w = if f.detail.is_empty() { right - x } else { (right - x - DETAIL_W).max(120.0).max((p.text_width(f.shown_name(), &name_st) + 2.0).min(right - x - 60.0)) };
+        let name_w = if detail.is_empty() {
+            right - x
+        } else if here && self.failed.is_some() {
+            let need = (p.text_width(detail, &detail_st) + 12.0).max(DETAIL_W);
+            (right - x - need).max(80.0)
+        } else {
+            (right - x - DETAIL_W).max(120.0).max((p.text_width(f.shown_name(), &name_st) + 2.0).min(right - x - 60.0))
+        };
         p.text(f.shown_name(), RectF { x, y: r.y, w: name_w, h: r.h }, &name_st);
         let dx = x + name_w + 10.0;
-        let detail = if here && self.failed { tr("Couldn't be opened") } else { f.shown_detail() };
         if !detail.is_empty() && right > dx {
-            let st = TextStyle { size: 11.5, color: theme.subtext, align: Align::Right, ..TextStyle::default() };
-            p.text(detail, RectF { x: dx, y: r.y, w: right - dx, h: r.h }, &st);
+            p.text(detail, RectF { x: dx, y: r.y, w: right - dx, h: r.h }, &detail_st);
         }
     }
 
@@ -313,7 +559,10 @@ impl SearchPanel {
         let forget = RectF { x: r.x + r.w - FORGET_W - 4.0, w: FORGET_W, ..r };
         p.icon(GLYPH_FORGET, forget, 9.0, theme.subtext);
         let st = TextStyle { size: 13.0, color: theme.text, ..TextStyle::default() };
-        let name = if here && self.failed { tr("Couldn't be opened") } else { f.shown_name() };
+        let name = match self.failed {
+            Some(err) if here => tr(err),
+            _ => f.shown_name(),
+        };
         p.text(name, RectF { x, w: forget.x - x - 4.0, ..r }, &st);
         hits.push(HitRegion { rect: r, action: Action::Search(SearchAction::Open(i)), drag: false });
         hits.push(HitRegion { rect: forget, action: Action::Search(SearchAction::Forget(i)), drag: false });
@@ -325,7 +574,7 @@ impl SearchPanel {
         let color = p.theme.subtext;
         match icon_of(&f.target).and_then(|of| self.icons.get(&of)) {
             Some(bmp) => p.scaled_image(bmp, icon),
-            None => p.icon(glyph_of(&f.target), icon, 14.0, color),
+            None => p.icon(glyph_of(f), icon, 14.0, color),
         }
         icon.x + ICON + 10.0
     }
@@ -333,10 +582,15 @@ impl SearchPanel {
     fn draw_hint(&self, p: &mut Painter, r: RectF) {
         let theme = p.theme.clone();
         let st = TextStyle { size: 12.5, color: theme.subtext, align: Align::Center, ..TextStyle::default() };
-        let y = r.y + r.h / 2.0 - 22.0;
+        let small = TextStyle { size: 11.5, ..st };
+        let y = r.y + r.h / 2.0 - 30.0;
         p.text(tr("Apps, Windows settings and your files, by name"), RectF { y, h: 20.0, ..r }, &st);
-        let keys = if self.no_files { tr("Windows' search isn't running, so files are left out") } else { tr("Enter opens  ·  Ctrl+Enter shows the folder  ·  Esc closes") };
-        p.text(keys, RectF { y: y + 22.0, h: 20.0, ..r }, &TextStyle { size: 11.5, ..st });
+        if self.no_files {
+            p.text(tr("Windows' search isn't running, so files are left out"), RectF { y: y + 22.0, h: 20.0, ..r }, &small);
+        } else {
+            p.text(tr("Enter opens  ·  Ctrl+Enter shows the folder  ·  Esc closes"), RectF { y: y + 22.0, h: 20.0, ..r }, &small);
+            p.text(tr("Ctrl+Shift+Enter as administrator"), RectF { y: y + 42.0, h: 20.0, ..r }, &small);
+        }
     }
 }
 
@@ -346,6 +600,7 @@ impl Panel for SearchPanel {
     }
 
     fn on_open(&mut self, ctx: &mut Ctx) {
+        self.tx = Some(ctx.tx.clone());
         let shell = self.shell.get_or_insert_with(|| Shell::start(ctx.tx.clone()));
         // Apps may have been installed since; the old list serves meanwhile.
         shell.apps();
@@ -361,6 +616,14 @@ impl Panel for SearchPanel {
         self.field.text.clear();
         self.files.clear();
         self.found.clear();
+        self.path_dir = None;
+        self.path_query = None;
+        self.path_listing = None;
+        self.failed = None;
+        self.cmd_state = CommandState::default();
+        self.audio_asked = false;
+        self.bright_asked = false;
+        self.theme_asked = false;
         self.selected = 0;
         self.top = 0;
         // Answers still on their way are for a search that is over.
@@ -395,8 +658,8 @@ impl Panel for SearchPanel {
         let Action::Search(a) = a else { return false };
         match a {
             SearchAction::Focus => self.field.focus(ctx.hwnd),
-            SearchAction::Open(i) => self.run(*i, false, ctx),
-            SearchAction::Show(i) => self.run(*i, true, ctx),
+            SearchAction::Open(i) => self.run(*i, OpenMode::Normal, ctx),
+            SearchAction::Show(i) => self.run(*i, OpenMode::Show, ctx),
             SearchAction::Forget(i) => {
                 if let Some(f) = self.found.get(*i) {
                     self.recent.forget(&f.target);
@@ -413,9 +676,11 @@ impl Panel for SearchPanel {
 
     fn on_char(&mut self, c: char, ctx: &mut Ctx) -> bool {
         match c {
-            '\r' => self.enter(false, ctx),
-            // Ctrl+Enter.
-            '\n' => self.enter(true, ctx),
+            '\r' => self.enter(OpenMode::Normal, ctx),
+            // Ctrl+Enter sends '\n'; with Shift held it launches as administrator.
+            '\n' => self.enter(if shift_held() { OpenMode::Admin } else { OpenMode::Show }, ctx),
+            // Tab is handled on key-down (`VK_TAB`).
+            '\t' => return false,
             '\u{1b}' if self.field.text.is_empty() => ctx.tx.send(AppEvent::CloseIsland),
             _ => {
                 let (before, chosen) = (self.field.text.clone(), self.field.all_selected());
@@ -431,10 +696,13 @@ impl Panel for SearchPanel {
     }
 
     fn on_key(&mut self, key: VIRTUAL_KEY, _ctx: &mut Ctx) -> bool {
+        if key == VK_TAB {
+            return self.complete_path();
+        }
         let to = if self.shows_recent() { moved_across(self.selected, key, self.rows, self.found.len()) } else { moved(self.selected, key, self.rows, self.found.len()) };
         let Some(to) = to else { return false };
         self.selected = to;
-        (self.web_meant, self.failed) = (true, false);
+        (self.web_meant, self.failed) = (true, None);
         true
     }
 
@@ -445,7 +713,7 @@ impl Panel for SearchPanel {
         let changed = to.is_some_and(|t| t != self.selected);
         self.selected = to.unwrap_or(self.selected);
         if changed {
-            (self.web_meant, self.failed) = (true, false);
+            (self.web_meant, self.failed) = (true, None);
         }
         changed
     }
@@ -475,6 +743,71 @@ impl Panel for SearchPanel {
                 }
                 Err(e) => log::debug(&format!("search icon failed: {e}")),
             },
+            News::Path { asked, query, listing } => {
+                if *asked != self.asked || *query != self.field.text {
+                    return false;
+                }
+                self.path_query = Some(query.clone());
+                self.path_listing = Some(listing.clone());
+                self.refresh();
+            }
+            News::Audio(vol) => {
+                self.cmd_state.audio = match vol {
+                    Some((pct, muted)) => AudioState::Ready(*pct, *muted),
+                    None => AudioState::Unavailable,
+                };
+                self.refresh();
+            }
+            News::Brightness(val) => {
+                self.bright_supported = Some(val.is_some());
+                self.cmd_state.brightness = *val;
+                self.refresh();
+            }
+            News::LightTheme(light) => {
+                self.cmd_state.light_theme = Some(*light);
+                self.refresh();
+            }
+            News::AdminDone { asked, index, found, outcome } => match outcome {
+                AdminOutcome::Opened => {
+                    self.recent.add(found);
+                    self.field.let_go();
+                    ctx.tx.send(AppEvent::CloseIsland);
+                }
+                AdminOutcome::Cancelled => {
+                    // UAC cancelled: keep the island open with no error.
+                    self.failed = None;
+                    self.field.focus(ctx.hwnd);
+                }
+                AdminOutcome::Failed => {
+                    if *asked == self.asked {
+                        self.selected = (*index).min(self.found.len().saturating_sub(1));
+                        self.failed = Some(k!("Couldn't be opened"));
+                    }
+                }
+            },
+            News::CommandDone { cmd, ok, volume, brightness, light_theme } => {
+                if let Some((pct, muted)) = volume {
+                    self.cmd_state.audio = AudioState::Ready(*pct, *muted);
+                }
+                if let Some(b) = brightness {
+                    self.bright_supported = Some(true);
+                    self.cmd_state.brightness = Some(*b);
+                }
+                if let Some(light) = light_theme {
+                    self.cmd_state.light_theme = Some(*light);
+                }
+                if !*ok {
+                    self.failed = Some(k!("Couldn't be opened"));
+                } else if matches!(cmd, Command::AddNote(_) | Command::AddTodo(_))
+                    || (matches!(cmd, Command::SetTheme { .. }) && commands::rows(&self.field.text, &self.cmd_state).is_empty())
+                {
+                    self.field.text.clear();
+                    self.look();
+                } else {
+                    self.refresh();
+                }
+            }
+            News::NoteAdded(_) | News::TodoAdded(_) => return false,
         }
         true
     }
@@ -586,9 +919,143 @@ mod tests {
     }
 
     #[test]
+    fn tab_completes_a_selected_folder_suggestion_in_the_panel() {
+        let mut s = SearchPanel::new();
+        s.field.text = r"C:\Users\Pub".into();
+        s.path_dir = Some(r"C:\Users\".into());
+        s.path_listing = Some(PathListing {
+            direct: None,
+            entries: vec![pathopen::PathEntry { path: r"C:\Users\Public".into(), name: "Public".into(), is_dir: true }],
+        });
+        s.refresh();
+        assert!(s.complete_path());
+        assert_eq!(s.field.text, r"C:\Users\Public\");
+        // Tab does nothing when a regular result is selected.
+        s.field.text = "bluetooth".into();
+        s.look();
+        assert!(!s.complete_path());
+    }
+
+    #[test]
+    fn typing_further_in_the_same_folder_refilters_and_drops_stale_direct_row() {
+        let mut s = SearchPanel::new();
+        s.field.text = r"C:\Users\P".into();
+        s.path_dir = Some(r"C:\Users\".into());
+        s.path_query = Some(r"C:\Users\P".into());
+        s.path_listing = Some(PathListing {
+            direct: Some(true),
+            entries: vec![
+                pathopen::PathEntry { path: r"C:\Users\Photos".into(), name: "Photos".into(), is_dir: true },
+                pathopen::PathEntry { path: r"C:\Users\Public".into(), name: "Public".into(), is_dir: true },
+                pathopen::PathEntry { path: r"C:\Users\plan.txt".into(), name: "plan.txt".into(), is_dir: false },
+            ],
+        });
+        s.refresh();
+        assert_eq!(s.found.len(), 4);
+
+        // Typing another letter in the same folder refilters immediately and hides the stale direct row.
+        s.field.text = r"C:\Users\Pu".into();
+        s.look();
+        let names: Vec<&str> = s.found.iter().map(|f| f.name.as_str()).collect();
+        assert_eq!(names, ["Public\\"]);
+        assert_eq!(s.path_query, None);
+    }
+
+    #[test]
+    fn admin_check_rejects_non_elevatable_rows_with_a_warning() {
+        let mut s = SearchPanel::new();
+        s.found = vec![
+            Found { name: "Public\\".into(), detail: tr("Folder").into(), target: Target::File(r"C:\Users\Public".into()) },
+            Found { name: "notes.txt".into(), detail: tr("File").into(), target: Target::File(r"C:\Users\notes.txt".into()) },
+            Found { name: "Open https://github.com".into(), detail: k!("Link").into(), target: Target::Link("https://github.com".into()) },
+            Found { name: "Mute".into(), detail: "Volume 50%".into(), target: Target::Command(Command::ToggleMute) },
+            Found { name: "Display".into(), detail: k!("Settings").into(), target: Target::Page("ms-settings:display") },
+            Found { name: "Search the web".into(), detail: String::new(), target: Target::Web("rust".into()) },
+            Found { name: "Terminal".into(), detail: k!("App").into(), target: Target::App("Microsoft.WindowsTerminal_8wekyb3d8bbwe!App".into()) },
+            Found { name: "cmd.exe".into(), detail: tr("File").into(), target: Target::File(r"C:\Windows\System32\cmd.exe".into()) },
+        ];
+        for i in 0..6 {
+            s.failed = None;
+            assert!(!s.check_admin(i), "row {i} must not elevate");
+            assert_eq!(s.selected, i);
+            assert_eq!(s.failed, Some("This can't be opened as administrator"));
+        }
+        for i in 6..8 {
+            s.failed = None;
+            assert!(s.check_admin(i), "row {i} can elevate");
+            assert_eq!(s.failed, None);
+        }
+    }
+
+    #[test]
+    fn folder_suggestions_use_the_folder_glyph_and_files_use_the_file_glyph() {
+        let dir_suggestion = Found { name: "Projects\\".into(), detail: tr("Folder").into(), target: Target::File(r"D:\Demo\Projects".into()) };
+        let direct_dir = Found { name: r"C:\Users\Public".into(), detail: tr("Folder").into(), target: Target::File(r"C:\Users\Public".into()) };
+        let unc = Found { name: r"\\server\share".into(), detail: tr("Network path").into(), target: Target::File(r"\\server\share".into()) };
+        let file = Found { name: "plan.docx".into(), detail: tr("File").into(), target: Target::File(r"D:\Demo\plan.docx".into()) };
+        assert_eq!(glyph_of(&dir_suggestion), GLYPH_FOLDER);
+        assert_eq!(glyph_of(&direct_dir), GLYPH_FOLDER);
+        assert_eq!(glyph_of(&unc), GLYPH_FOLDER);
+        assert_eq!(glyph_of(&file), GLYPH_FILE);
+    }
+
+    #[test]
     #[ignore = "a picture for the README"]
     fn picture_search() {
         let mut s = opened(&["Holiday plan.docx", "Budget.xlsx", "Photos", "Evening.mp3", "Notes.txt", "Invoice.pdf", "Report.docx", "Slides.pptx"]);
         crate::ui::painter::shot::tab(PanelId::Search, |p, area, hits| s.draw(p, area, hits));
+    }
+
+    /// A Search tab with `text` typed and made-up data; nothing is read from the PC.
+    fn typed_for_picture(text: &str, listing: Option<PathListing>, state: CommandState) -> SearchPanel {
+        let mut s = SearchPanel::new();
+        s.apps = vec![
+            AppItem { name: "Calendar".into(), id: "id-calendar".into() },
+            AppItem { name: "Paint".into(), id: "id-paint".into() },
+        ];
+        s.field.text = text.into();
+        s.path_listing = listing;
+        s.cmd_state = state;
+        s.refresh();
+        s
+    }
+
+    #[test]
+    #[ignore = "a picture"]
+    fn picture_search_flux_link() {
+        let mut s = typed_for_picture("github.com", None, CommandState::default());
+        assert!(matches!(s.found[0].target, Target::Link(_)));
+        crate::ui::painter::shot::tab_as("search-flux-link", PanelId::Search, |p, area, hits| s.draw(p, area, hits));
+    }
+
+    #[test]
+    #[ignore = "a picture"]
+    fn picture_search_flux_path() {
+        let entry = |name: &str, is_dir: bool| pathopen::PathEntry { path: format!(r"D:\Demo\{name}"), name: name.into(), is_dir };
+        let listing = PathListing {
+            direct: None,
+            entries: vec![entry("Projects", true), entry("Photos", true), entry("Plans", true), entry("plan-2027.docx", false), entry("price list.xlsx", false)],
+        };
+        let mut s = typed_for_picture(r"D:\Demo\P", Some(listing), CommandState::default());
+        assert!(s.found.iter().all(|f| !matches!(f.target, Target::Web(_))));
+        crate::ui::painter::shot::tab_as("search-flux-path", PanelId::Search, |p, area, hits| s.draw(p, area, hits));
+    }
+
+    #[test]
+    #[ignore = "a picture"]
+    fn picture_search_flux_volume() {
+        let state = CommandState { audio: AudioState::Ready(55, false), brightness: Some(70), light_theme: Some(true) };
+        let mut s = typed_for_picture("ses 40", None, state);
+        assert_eq!(s.found[0].target, Target::Command(Command::SetVolume(40)));
+        crate::ui::painter::shot::tab_as("search-flux-volume", PanelId::Search, |p, area, hits| s.draw(p, area, hits));
+    }
+
+    #[test]
+    #[ignore = "a picture"]
+    fn picture_search_flux_dark() {
+        let state = CommandState { audio: AudioState::Ready(55, false), brightness: Some(70), light_theme: Some(true) };
+        let mut s = typed_for_picture("karanlık", None, state);
+        assert_eq!(s.found[0].target, Target::Command(Command::SetTheme { light: false }));
+        crate::ui::painter::shot::tab_as("search-flux-dark", PanelId::Search, |p, area, hits| s.draw(p, area, hits));
     }
 }

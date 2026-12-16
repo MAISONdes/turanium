@@ -48,6 +48,21 @@ pub fn overdue(t: &Todo, now: i64) -> bool {
     !t.done && t.due.is_some_and(|d| d < now)
 }
 
+/// Parses `text` (including any day/time) and saves it to `file`, returning
+/// the added task unless blank or full.
+pub fn append_todo(file: &std::path::Path, text: &str, now: i64, now_ms: u64) -> std::io::Result<Option<Todo>> {
+    let mut items = ordered(&crate::kept::load::<Vec<Todo>>(file));
+    let Some((text, due)) = parse(text, now).filter(|_| items.len() < MOST) else {
+        return Ok(None);
+    };
+    let added_ms = now_ms.max(items.iter().map(|t| t.added_ms + 1).max().unwrap_or(0));
+    let item = Todo { text, due, done: false, added_ms };
+    items.push(item.clone());
+    items = ordered(&items);
+    crate::kept::save(file, &items)?;
+    Ok(Some(item))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -104,5 +119,19 @@ mod tests {
         assert!(!overdue(&task("late but done", Some(now() - 1), true, 0), now()));
         assert!(!overdue(&task("later", Some(now() + 1), false, 0), now()));
         assert!(!overdue(&task("whenever", None, false, 0), now()));
+    }
+
+    #[test]
+    fn appending_a_task_parses_dates_and_keeps_existing_tasks() {
+        let file = crate::kept::test_file("todo-append");
+        let _ = std::fs::remove_file(&file);
+        assert_eq!(append_todo(&file, "   ", now(), 1).unwrap(), None);
+        let first = append_todo(&file, "buy milk", now(), 10).unwrap().unwrap();
+        let dated = append_todo(&file, "pay rent friday", now(), 10).unwrap().unwrap();
+        assert_eq!(dated.text, "Pay rent");
+        assert!(dated.due.is_some());
+        let loaded = ordered(&crate::kept::load::<Vec<Todo>>(&file));
+        assert_eq!(loaded, [dated, first]);
+        std::fs::remove_file(&file).unwrap();
     }
 }

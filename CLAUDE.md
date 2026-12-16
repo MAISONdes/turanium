@@ -28,6 +28,13 @@ under `legacy/flux-slint` and not built). What differs from upstream:
 - The owner of this fork decides features; upstream's product decisions below
   are kept as background, not as rules. In particular, window management
   (snapping, always on top, moving to another screen) is wanted here.
+- **Search extras** (`src/search/`): direct URL opening (`url.rs`), typed
+  local/UNC path opening and `Tab` completion (`pathopen.rs`), `Ctrl+Shift+Enter`
+  elevation via `ShellExecuteExW` `runas` with `wt.exe` fallback for Windows
+  Terminal (`shell.rs`), and bilingual (English/Turkish) typed commands for
+  volume, brightness, Windows theme, notes and tasks (`commands.rs`). Directory
+  listings, UAC launches, COM/WMI/registry work and note/task writes run off the
+  UI thread and answer through `AppEvent::Search`.
 - `core.autocrlf` is off in this repository, so files keep CRLF or LF as they
   came. Check `git diff --ignore-cr-at-eol` when a diff looks too big.
 
