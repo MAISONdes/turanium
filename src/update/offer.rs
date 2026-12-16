@@ -42,7 +42,7 @@ pub struct Offer {
 }
 
 fn signed_text(r: &Raw) -> String {
-    format!("PixelPerch update\n{}\n{}\n{}", r.version, r.size, r.sha256)
+    format!("Turanium update\n{}\n{}\n{}", r.version, r.size, r.sha256)
 }
 
 fn unhex(s: &str) -> Option<Vec<u8>> {
@@ -73,10 +73,10 @@ fn signed_by(key: &str, text: &[u8], signature: &str) -> bool {
     }
 }
 
-/// The offer in `json`, if it is the project's own.
-fn believed(json: serde_json::Value) -> Option<Raw> {
+/// The offer in `json`, if `verify` accepts its signed text and signature.
+fn believed(json: serde_json::Value, verify: impl FnOnce(&[u8], &str) -> bool) -> Option<Raw> {
     let r: Raw = serde_json::from_value(json).ok()?;
-    (r.size <= MAX_SIZE && signed_by(KEY, signed_text(&r).as_bytes(), &r.signature)).then_some(r)
+    (r.size <= MAX_SIZE && verify(signed_text(&r).as_bytes(), &r.signature)).then_some(r)
 }
 
 /// What became of a look at the newest release.
@@ -89,7 +89,11 @@ pub enum Found {
 }
 
 pub fn read(json: serde_json::Value, now: Version) -> Found {
-    match believed(json) {
+    read_with(json, now, |text, sig| signed_by(KEY, text, sig))
+}
+
+fn read_with(json: serde_json::Value, now: Version, verify: impl FnOnce(&[u8], &str) -> bool) -> Found {
+    match believed(json, verify) {
         None => Found::Refused,
         Some(r) => match version_of(&r.version) {
             Some(v) if v > now => Found::Newer(Offer { version: r.version, size: r.size, sha256: r.sha256 }),
@@ -106,16 +110,30 @@ impl Offer {
     }
 }
 
-/// Made by sign-update.ps1 for a file with the words "not a program".
+/// Test offer for a file with the words "not a program".
 #[cfg(test)]
-pub const SIGNED: &str = r#"{"version":"0.0.1","size":13,"sha256":"677c93aa613cf4ca6ad3b1083a7bbec27e691668a5eecb02e08a93ff55049589","signature":"442aa2c1b7df6d5315118b4d0398e1f618d26c39e3568541255d2645a19b5d632083260768b504a0c567cb53195d81cf2172eba748dd7de9ba6294ee71c54385"}"#;
+const SAMPLE: &str = r#"{"version":"0.0.1","size":13,"sha256":"677c93aa613cf4ca6ad3b1083a7bbec27e691668a5eecb02e08a93ff55049589","signature":"00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"}"#;
+
+#[cfg(test)]
+const SAMPLE_TEXT: &[u8] = b"Turanium update\n0.0.1\n13\n677c93aa613cf4ca6ad3b1083a7bbec27e691668a5eecb02e08a93ff55049589";
+
+#[cfg(test)]
+const SAMPLE_SIG: &str = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff";
+
+#[cfg(test)]
+pub fn test_offer() -> Offer {
+    let Found::Newer(o) = read_with(serde_json::from_str(SAMPLE).unwrap(), [0, 0, 0], |t, s| t == SAMPLE_TEXT && s == SAMPLE_SIG) else {
+        panic!("sample offer refused");
+    };
+    o
+}
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn look(text: &str, now: Version) -> Found {
-        read(serde_json::from_str(text).unwrap(), now)
+        read_with(serde_json::from_str(text).unwrap(), now, |t, s| t == SAMPLE_TEXT && s == SAMPLE_SIG)
     }
 
     #[test]
@@ -127,19 +145,21 @@ mod tests {
 
     #[test]
     fn a_signed_offer_is_taken_only_when_it_is_newer() {
-        let Found::Newer(o) = look(SIGNED, [0, 0, 0]) else { panic!("refused") };
+        let Found::Newer(o) = look(SAMPLE, [0, 0, 0]) else { panic!("refused") };
         assert_eq!(o.version, "0.0.1");
         assert!(o.matches(b"not a program"));
         assert!(!o.matches(b"not a programm") && !o.matches(b"not a prograM"));
-        assert_eq!(look(SIGNED, [0, 0, 1]), Found::Latest);
-        assert_eq!(look(SIGNED, [1, 0, 0]), Found::Latest);
+        assert_eq!(look(SAMPLE, [0, 0, 1]), Found::Latest);
+        assert_eq!(look(SAMPLE, [1, 0, 0]), Found::Latest);
     }
 
     #[test]
     fn a_changed_offer_is_refused() {
-        assert_eq!(look(&SIGNED.replace("0.0.1", "9.0.0"), [0, 0, 0]), Found::Refused);
-        assert_eq!(look(&SIGNED.replace("\"size\":13", "\"size\":14"), [0, 0, 0]), Found::Refused);
-        assert_eq!(look(&SIGNED.replace("\"signature\":\"", "\"signature\":\"00"), [0, 0, 0]), Found::Refused);
+        assert_eq!(look(&SAMPLE.replace("0.0.1", "9.0.0"), [0, 0, 0]), Found::Refused);
+        assert_eq!(look(&SAMPLE.replace("\"size\":13", "\"size\":14"), [0, 0, 0]), Found::Refused);
+        assert_eq!(look(&SAMPLE.replace("\"signature\":\"", "\"signature\":\"ff"), [0, 0, 0]), Found::Refused);
         assert_eq!(look("[]", [0, 0, 0]), Found::Refused);
+        // Real ECDSA verification rejects an unsigned offer.
+        assert_eq!(read(serde_json::from_str(SAMPLE).unwrap(), [0, 0, 0]), Found::Refused);
     }
 }

@@ -1,10 +1,10 @@
-# Flux translations: Tiếng Việt (Vietnamese) (vi)
+# Turanium translations: Tiếng Việt (Vietnamese) (vi)
 #
 # One entry per line: the English text, exactly as in keys.txt, then ONE TAB, then the translation.
 # Keep every {} : a number or a name goes there. You may move it within the sentence,
 # or write {0}, {1}... to put the values in another order.
 # Lines starting with # are comments. Text with no line here shows in English.
-# Don't translate Flux, Windows, or names of other products.
+# Don't translate Turanium, Windows, or names of other products.
 +{} background	+{} chạy nền
 +{} more	+{} nữa
 0 min	0 phút
@@ -330,12 +330,12 @@ On the island, 10 minutes before each one starts	Trên island, 10 phút trước
 On the left, under “Settings for my calendars”, pick a calendar.	Ở bên trái, dưới “Cài đặt cho lịch của tôi” (“Settings for my calendars”), hãy chọn một lịch.
 One moment	Chờ một chút
 Only icons on the buttons	Chỉ biểu tượng trên các nút
-Only read: Flux never changes your calendar.	Chỉ đọc: Flux không bao giờ thay đổi lịch của bạn.
+Only read: Turanium never changes your calendar.	Chỉ đọc: Turanium không bao giờ thay đổi lịch của bạn.
 Only that screen's	Chỉ của màn hình đó
 Open	Mở
 Open Google Calendar's settings with the button below.	Mở cài đặt Google Calendar bằng nút bên dưới.
 Open Outlook's shared calendar settings with the button below.	Mở cài đặt lịch chia sẻ của Outlook bằng nút bên dưới.
-Open Flux when you sign in	Mở Flux khi bạn đăng nhập
+Open Turanium when you sign in	Mở Turanium khi bạn đăng nhập
 Open Todoist's integration settings with the button below.	Mở cài đặt tích hợp của Todoist bằng nút bên dưới.
 Open after hovering	Mở sau khi di chuột
 Open config file	Mở tệp cấu hình
@@ -359,16 +359,16 @@ Photos	Ảnh
 Pick an area or a window, from any app	Chọn một vùng hoặc cửa sổ, từ bất kỳ ứng dụng nào
 Pin to taskbar	Ghim vào thanh tác vụ
 Pinned items are always kept	Các mục đã ghim luôn được giữ lại
-Flux Settings	Cài đặt Flux
-Flux Setup	Trình cài đặt Flux
-Flux is removed	Flux đã được gỡ
-Flux is running	Flux đang chạy
-Flux is still in use: {}	Flux vẫn đang được sử dụng: {}
-Flux is still running and couldn't be closed: {}	Flux vẫn đang chạy và không thể đóng: {}
-Flux isn't in that folder any more	Flux không còn ở trong thư mục đó nữa
-Flux needs Windows 11.	Flux cần Windows 11.
-Flux's controls on the island, or Windows' quick settings	Các điều khiển của Flux trên island, hoặc cài đặt nhanh của Windows
-Flux's own dock	Dock riêng của Flux
+Turanium Settings	Cài đặt Turanium
+Turanium Setup	Trình cài đặt Turanium
+Turanium is removed	Turanium đã được gỡ
+Turanium is running	Turanium đang chạy
+Turanium is still in use: {}	Turanium vẫn đang được sử dụng: {}
+Turanium is still running and couldn't be closed: {}	Turanium vẫn đang chạy và không thể đóng: {}
+Turanium isn't in that folder any more	Turanium không còn ở trong thư mục đó nữa
+Turanium needs Windows 11.	Turanium cần Windows 11.
+Turanium's controls on the island, or Windows' quick settings	Các điều khiển của Turanium trên island, hoặc cài đặt nhanh của Windows
+Turanium's own dock	Dock riêng của Turanium
 Popup time	Thời gian hiện popup
 Popups	Popup
 Power and battery	Nguồn & pin
@@ -377,7 +377,6 @@ Preview files with Space	Xem trước tệp bằng Space
 Printers and scanners	Máy in & máy quét
 Privacy and security	Quyền riêng tư & bảo mật
 Project	Chiếu
-Project page	Trang dự án
 Push the pointer against the edge to bring the dock back	Đẩy con trỏ vào cạnh màn hình để hiện lại dock
 Quick	Nhanh
 Quick Controls	Điều khiển nhanh
@@ -389,8 +388,8 @@ Recovery	Khôi phục
 Reminder	Lời nhắc
 Remote Desktop	Máy tính từ xa
 Remove	Gỡ
-Remove Flux	Gỡ Flux
-Remove Flux from this PC?	Gỡ Flux khỏi máy này?
+Remove Turanium	Gỡ Turanium
+Remove Turanium from this PC?	Gỡ Turanium khỏi máy này?
 Removing. Windows may ask for your permission…	Đang gỡ. Windows có thể xin phép bạn…
 Rest the pointer on the island at the top of the screen to open it. It starts with Windows; that and everything else is in its Settings.	Đặt con trỏ lên island ở đầu màn hình để mở nó. Nó chạy cùng Windows; điều đó và mọi thứ khác đều nằm trong Cài đặt của nó.
 Restart	Khởi động lại
@@ -504,7 +503,7 @@ This file can't be made into that format	Không thể chuyển tệp này sang �
 This file can't be read: {}	Không đọc được tệp này: {}
 This file couldn't be converted	Không thể chuyển đổi tệp này
 This file isn't whole ({} names)	Tệp này không đầy đủ ({} tên)
-This is Flux {}	Đây là Flux {}
+This is Turanium {}	Đây là Turanium {}
 This is the newest	Bạn đang dùng phiên bản mới nhất
 This needs Microsoft Office or LibreOffice	Cần có Microsoft Office hoặc LibreOffice
 Thunderstorm	Dông
@@ -542,7 +541,7 @@ Update ready	Bản cập nhật đã sẵn sàng
 Updated	Đã cập nhật
 Updates	Cập nhật
 Updates come from the Microsoft Store	Bản cập nhật đến từ Microsoft Store
-Use Flux's taskbar	Dùng thanh tác vụ của Flux
+Use Turanium's taskbar	Dùng thanh tác vụ của Turanium
 VPN	VPN
 Version {}	Phiên bản {}
 Violet	Tím
@@ -559,7 +558,7 @@ What the closed island shows	Những gì island hiển thị khi đóng
 What you copy, kept for later	Những gì bạn sao chép, được lưu để dùng sau
 Whatever you start shows up here	Bất cứ thứ gì bạn khởi chạy sẽ hiện ở đây
 When nothing is playing	Khi không phát gì
-Where Flux goes	Nơi Flux xuất hiện
+Where Turanium goes	Nơi Turanium xuất hiện
 Where things are kept, and the version	Nơi lưu dữ liệu và phiên bản
 Which monitor shows the island	Màn hình nào hiển thị island
 Which tabs the open island has, and their keys	Các tab của island khi mở và phím tắt của chúng
@@ -571,7 +570,7 @@ Windows	Windows
 Windows Security	Bảo mật Windows
 Windows Update	Windows Update
 Windows asks for your permission once	Windows chỉ xin phép bạn một lần
-Windows asks once; Flux then restarts	Windows hỏi một lần; sau đó Flux khởi động lại
+Windows asks once; Turanium then restarts	Windows hỏi một lần; sau đó Turanium khởi động lại
 Windows behind don't show through; music colours still do	Ẩn các cửa sổ phía sau nhưng vẫn giữ màu theo nhạc
 Windows can't read that picture	Windows không đọc được ảnh đó
 Windows couldn't join {}	Windows không thể kết nối với {}
@@ -700,7 +699,6 @@ Pop up when Windows' banners are off	Vẫn bật lên khi biểu ngữ của Win
 Turn off an app's banners in Windows to see it only here	Tắt biểu ngữ của một ứng dụng trong Windows để chỉ thấy nó ở đây
 Search on the dock	Tìm kiếm trên thanh dock
 Opens Windows' search	Mở tìm kiếm của Windows
-Support Flux	Ủng hộ Flux
 Start on the dock	Start trên dock
 Off: the Windows key still opens Start	Tắt: phím Windows vẫn mở Start
 Todo	Việc cần làm
@@ -710,7 +708,6 @@ On the closed island, between the cover and the bars	Trên đảo khi đóng, gi
 Disconnected	Đã ngắt kết nối
 When a network connects or disconnects	Khi mạng được kết nối hoặc ngắt kết nối
 Bluetooth devices disconnecting	Thiết bị Bluetooth ngắt kết nối
-Flux is based on PixelPerch by Rover1218 (MIT licence).	Flux is based on PixelPerch by Rover1218 (MIT licence).
 Notifications need a package identity, which this build doesn't have.	Notifications need a package identity, which this build doesn't have.
 Add note: {}	Add note: {}
 Add task: {}	Add task: {}

@@ -1,4 +1,4 @@
-# Measures Flux's memory and CPU over a period and appends a row to docs/footprint.md.
+# Measures Turanium's memory and CPU over a period and appends a row to docs/footprint.md.
 #   powershell -File scripts/measure.ps1 -Seconds 60 -Label "collapsed idle"
 #
 # "TM memory" is private working set: the number Windows Task Manager shows in
@@ -7,7 +7,7 @@
 param(
     [int]$Seconds = 60,
     [Parameter(Mandatory = $true)][string]$Label,
-    [string]$ProcessName = 'flux'
+    [string]$ProcessName = 'turanium'
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent

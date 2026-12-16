@@ -789,7 +789,7 @@ mod tests {
 
     #[test]
     fn paste_accepts_quoted_paths_folders_and_links_and_rejects_junk() {
-        assert_eq!(item_from_paste(r#"  "C:\Projects\flux"  "#), Some(item(r"C:\Projects\flux")));
+        assert_eq!(item_from_paste(r#"  "C:\Projects\turanium"  "#), Some(item(r"C:\Projects\turanium")));
         assert_eq!(item_from_paste("https://docs.rs"), Some(item("https://docs.rs")));
         assert_eq!(item_from_paste("github.com"), Some(item("https://github.com")));
         assert_eq!(item_from_paste("just words"), None);

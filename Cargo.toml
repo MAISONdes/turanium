@@ -1,10 +1,9 @@
 [package]
-name = "flux"
+name = "turanium"
 version = "1.2.10"
-authors = ["Rover1218"]
-description = "A light Dynamic-Island-style notch and dock for Windows 11"
+authors = ["Turan"]
+description = "A personal notch and dock for Windows 11"
 license = "MIT"
-repository = "https://github.com/Rover1218/PixelPerch"
 edition = "2024"
 
 [dependencies]

@@ -26,7 +26,7 @@ use crate::render::device::RenderDevice;
 use crate::render::island::IslandVisual;
 use crate::ui::painter::{Painter, TextCache, draw_on};
 
-pub const CLASS: PCWSTR = w!("FluxFlyout");
+pub const CLASS: PCWSTR = w!("TuraniumFlyout");
 
 /// Corner radius and the gap from the dock (DIP).
 const RADIUS: f32 = 12.0;
@@ -214,7 +214,7 @@ impl Flyout {
             CreateWindowExW(
                 WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOREDIRECTIONBITMAP,
                 CLASS,
-                w!("Flux flyout"),
+                w!("Turanium flyout"),
                 WS_POPUP,
                 r.left,
                 r.top,

@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+<title>Turanium</title>
+<defs>
+<linearGradient id="g1" x2="0%" y2="100%"><stop stop-color="#658699"/><stop offset="1" stop-color="#273957"/></linearGradient>
+<linearGradient id="g2" x2="0%" y2="100%"><stop stop-color="#263C51"/><stop offset="1" stop-color="#091223"/></linearGradient>
+<linearGradient id="g3" x2="0%" y2="100%"><stop stop-color="#355269"/><stop offset="1" stop-color="#142038"/></linearGradient>
+<linearGradient id="g4" x2="0%" y2="100%"><stop stop-color="#204459"/><stop offset="1" stop-color="#0C1B30"/></linearGradient>
+<linearGradient id="g5" x2="0%" y2="100%"><stop stop-color="#162D44"/><stop offset="1" stop-color="#0C1628"/></linearGradient>
+<linearGradient id="g8" x2="0%" y2="100%"><stop stop-color="#88FFF1"/><stop offset="1" stop-color="#10C8D9"/></linearGradient>
+<linearGradient id="g9" x2="0%" y2="100%"><stop stop-color="#2EE6E6"/><stop offset="1" stop-color="#0086C2"/></linearGradient>
+<linearGradient id="g10" x2="0%" y2="100%"><stop stop-color="#5DFFF1"/><stop offset="1" stop-color="#12C5D6"/></linearGradient>
+<linearGradient id="g13" x2="0%" y2="100%"><stop stop-color="#FFD879"/><stop offset="1" stop-color="#FF862F"/></linearGradient>
+</defs>
+<polygon fill="#081322" points="64 10 192 10 246 64 246 174 164 246 92 246 10 174 10 64"/>
+<polygon fill="url(#g1)" points="67 16 189 16 240 67 240 171 162 240 94 240 16 171 16 67"/>
+<polygon fill="url(#g2)" points="69 20 187 20 236 69 236 169 160 236 96 236 20 169 20 69"/>
+<polygon fill="url(#g3)" points="20 69 69 20 187 20 236 69 128 98"/>
+<polygon fill="url(#g4)" points="20 99 128 139 96 236 20 169"/>
+<polygon fill="url(#g5)" points="236 99 128 139 160 236 236 169"/>
+<polygon fill="#A4D6DE" points="16 67 67 16 189 16 69 19"/>
+<polygon fill="#49708B" points="16 171 94 237 162 240 94 240"/>
+<polygon fill="url(#g8)" points="31 69 89 69 128 106 167 69 225 69 201 109 155 109 155 173 101 221 101 109 55 109"/>
+<polygon fill="url(#g9)" points="128 106 155 109 155 173 101 221"/>
+<polygon fill="url(#g10)" points="101 109 128 106 101 221"/>
+<polygon fill="#20B4CE" points="31 69 101 109 55 109"/>
+<polygon fill="#0FA5C6" points="225 69 201 109 155 109"/>
+<polygon fill="url(#g13)" points="128 29 157 56 128 83 99 56"/>
+<polygon fill="#FFF2AD" points="99 56 128 29 128 56"/>
+<polygon fill="#FFB032" points="128 56 157 56 128 83"/>
+<polygon fill="#D4FFF8" points="31 69 89 69 128 106 87 74"/>
+<polygon fill="#C3FFF7" points="128 106 167 69 225 69 169 74"/>
+</svg>

@@ -1,4 +1,4 @@
-//! Updates from the project's releases on GitHub: looked for every ten
+//! Updates from an optional configured feed: looked for every ten
 //! minutes, fetched, and put in place when the user says so. Nothing is run
 //! that isn't signed with the project's own key. The copy from the Microsoft
 //! Store does none of this: the Store updates it.
@@ -23,16 +23,9 @@ use offer::{Found, Offer};
 /// Whether automatic and manual update checks are active.
 pub const ENABLED: bool = false;
 
-pub const PAGE: &str = "https://github.com/Rover1218/PixelPerch";
-/// Where people can support the project with a coffee or a monthly amount.
-pub const SPONSOR: &str = "https://github.com/sponsors/Rover1218";
-/// Where the newest release keeps its files. Set while building to try
-/// updates without GitHub.
-const FEED: &str = match option_env!("FLUX_FEED") {
-    Some(f) => f,
-    None => "https://github.com/Rover1218/PixelPerch/releases/latest/download/",
-};
-const SETUP: &str = "Flux-Setup.exe";
+/// Optional update feed base URL, set at build time via `TURANIUM_FEED`.
+const FEED: Option<&str> = option_env!("TURANIUM_FEED");
+const SETUP: &str = "Turanium-Setup.exe";
 const EVERY: Duration = Duration::from_secs(10 * 60);
 /// After signing in, the network takes a moment.
 const FIRST: Duration = Duration::from_secs(20);
@@ -152,8 +145,9 @@ fn fetched(offer: &Offer) -> Option<Vec<u8>> {
 
 /// Looks at the newest release, and fetches its setup if it is newer.
 fn look(ready: &Option<Offer>) -> Result<Status, String> {
+    let feed = FEED.ok_or("no update feed configured")?;
     let net = Net::new().map_err(|e| e.to_string())?;
-    let json = net.json(&format!("{FEED}update.json")).map_err(|e| e.to_string())?.ok_or("no release to be found")?;
+    let json = net.json(&format!("{feed}update.json")).map_err(|e| e.to_string())?.ok_or("no release to be found")?;
     let offer = match offer::read(json, offer::current()) {
         Found::Latest => return Ok(Status::Latest),
         Found::Refused => return Err("the release isn't signed by the project".into()),
@@ -162,7 +156,7 @@ fn look(ready: &Option<Offer>) -> Result<Status, String> {
     if ready.as_ref() == Some(&offer) && fetched(&offer).is_some() {
         return Ok(Status::Ready(offer));
     }
-    let file = net.bytes(&format!("{FEED}{SETUP}")).map_err(|e| e.to_string())?.ok_or("the release has no setup")?;
+    let file = net.bytes(&format!("{feed}{SETUP}")).map_err(|e| e.to_string())?.ok_or("the release has no setup")?;
     if !offer.matches(&file) {
         return Err("the setup isn't the one the release speaks of".into());
     }
@@ -239,9 +233,7 @@ mod tests {
     use super::*;
 
     fn offer() -> Offer {
-        let json = serde_json::from_str(offer::SIGNED).unwrap();
-        let Found::Newer(o) = offer::read(json, [0, 0, 0]) else { panic!() };
-        o
+        offer::test_offer()
     }
 
     #[test]

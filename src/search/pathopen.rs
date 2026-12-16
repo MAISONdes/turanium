@@ -254,7 +254,7 @@ mod tests {
 
     #[test]
     fn non_paths_and_unknown_env_vars_are_not_paths() {
-        for input in ["github.com", "notes", "1.5", "", r"\\", r"\\\a", r"%MISSING_FLUX_ENV_XYZ%\test"] {
+        for input in ["github.com", "notes", "1.5", "", r"\\", r"\\\a", r"%MISSING_TURANIUM_ENV_XYZ%\test"] {
             assert_eq!(parse(input), None, "{input:?}");
         }
     }
@@ -310,7 +310,7 @@ mod tests {
     }
 
     fn scratch_dir(name: &str) -> std::path::PathBuf {
-        let dir = std::env::temp_dir().join(format!("flux-pathopen-{name}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("turanium-pathopen-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
@@ -358,7 +358,7 @@ mod tests {
         let net = parse(r"\\server\share\x").unwrap();
         assert_eq!(list(&net, 8), PathListing::default());
         assert_eq!(dir_of(&net), None);
-        let missing = parse(r"Z:\flux-no-such-folder-xyz\a").unwrap();
+        let missing = parse(r"Z:\turanium-no-such-folder-xyz\a").unwrap();
         assert_eq!(list(&missing, 8), PathListing::default());
     }
 

@@ -1,13 +1,13 @@
-# Flux
+# Turanium
 
-Flux is a personal fork of PixelPerch by Rover1218 (MIT) with extra features. Updates from PixelPerch are switched off.
+A personal notch and dock for Windows 11.
 
-PixelPerch sits at the top of your screen as a small pill with the time. Point
-at it and it opens: music, search, clipboard history, notes, reminders, quick
+Turanium sits at the top of your screen as a small pill with the time. Point at
+it and it opens: music, search, clipboard history, notes, reminders, quick
 settings and more. If you like, it also replaces the taskbar with a glass dock.
 
-- **Light.** The download is about 5 MB. It usually takes 15 to 40 MB of memory
-  and next to no processor time.
+- **Light.** One native Rust program of about 5 MB. It usually takes 15 to 40 MB
+  of memory and next to no processor time.
 - **Private.** No account and no tracking. What it keeps stays in one folder on
   your PC.
 - **Out of the way.** It hides for games and fullscreen videos, and shrinks to
@@ -17,65 +17,42 @@ settings and more. If you like, it also replaces the taskbar with a glass dock.
 
 ## Contents
 
-[Install](#install) · [The island](#the-island) · [The dock](#the-dock) ·
-[File preview](#file-preview) · [Updates](#updates) · [Uninstall](#uninstall) ·
+[Build and install](#build-and-install) · [The island](#the-island) · [The dock](#the-dock) ·
+[File preview](#file-preview) · [Uninstall](#uninstall) ·
 [What goes online](#what-goes-online) · [Your data](#your-data) ·
-[Questions](#questions) · [Build it yourself](#build-it-yourself) · [Licence](#licence)
+[Questions](#questions) · [Licence](#licence)
 
-## Install
+## Build and install
 
-You need Windows 11. There are two ways, and both are free. Pick one, not both:
-only one copy runs at a time, and each has its own settings.
+You need Windows 11 and [Rust](https://rustup.rs) with the Visual Studio C++
+build tools.
 
-### From the Microsoft Store
+To build a release and install it into `.\app` (keeping existing settings in
+`app\data`):
 
-Open [PixelPerch in the Microsoft Store](https://apps.microsoft.com/detail/9P2959VB9726)
-and click **Get** or **Install**. Windows shows no warning, and the Store keeps
-it up to date.
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\install.ps1
+```
 
-### With the setup file
+To test or build by hand:
 
-1. Download
-   [PixelPerch-Setup.exe](https://github.com/Rover1218/PixelPerch/releases/latest/download/PixelPerch-Setup.exe)
-   and open it.
-2. Windows may say "Windows protected your PC", because the file isn't signed
-   with a paid certificate. Click **More info**, then **Run anyway**.
-3. Choose a folder if you want another one, and click **Install**.
-4. Windows asks for permission once. Say **Yes** if you want notifications in
-   the island. With **No**, everything else still works, and you can allow it
-   later in the Notifications tab.
+```powershell
+cargo test
+cargo build --release
+```
 
-That's all. PixelPerch starts right away, and again each time you sign in. You
-can switch that off in Settings.
+`target\release\turanium.exe` is the app; copied or renamed to
+`Turanium-Setup.exe`, it opens the setup window and installs to
+`%LOCALAPPDATA%\Programs\Turanium` (or a folder you choose). Turanium starts
+automatically when you sign in; you can switch that off in **Settings,
+General**.
 
-<img src="docs/pictures/setup.png" width="520" alt="The setup window">
-
-<details>
-<summary><b>What is that one permission for?</b></summary>
-
-Windows lets an app read notifications only if the app belongs to a *package*,
-and takes a package only if it trusts the certificate that signed it.
-PixelPerch carries a tiny package with its own certificate. Adding the
-certificate to this PC's "Trusted People" needs an administrator's Yes. The key
-behind the certificate signed this one package and was then destroyed, so
-nothing else can be signed with it. Uninstalling takes both away again.
-
-</details>
-
-On PCs with **Smart App Control** switched on, Windows may block the setup
-altogether, as it does with most small unsigned apps.
-
-### Portable, without installing
-
-Download
-[PixelPerch-portable-x64.zip](https://github.com/Rover1218/PixelPerch/releases/latest/download/PixelPerch-portable-x64.zip),
-unzip it anywhere and open `pixelperch.exe` inside. It is the same app: its
-settings stay in a `data` folder beside it, and updates replace it where it is.
+How the code is put together is in [CLAUDE.md](CLAUDE.md).
 
 ## The island
 
-Point at the pill to open it. Right-click PixelPerch's icon near the clock for
-Settings. Every tab can be switched on or off there. PixelPerch speaks 11
+Point at the pill to open it. Right-click Turanium's tray icon near the clock
+for Settings. Every tab can be switched on or off there. Turanium speaks 12
 languages: English, Deutsch, Español, Français, हिन्दी, 日本語, 한국어, Português
 (Brasil), Русский, Türkçe, Tiếng Việt and 简体中文. It follows Windows, or pick one
 in **Settings, General**.
@@ -88,19 +65,17 @@ in **Settings, General**.
 | **Widgets**: weather, your drives, and a timer with focus/break sessions (lengths in **Settings, Tabs**, or `focus`/`break` from Search).<br>![Widgets](docs/pictures/widgets.png) | **Wallpapers**: sections such as Calm, Nature and Space, cut to your screen. "Daily" brings a new one every day.<br>![Wallpapers](docs/pictures/wallpapers.png) |
 | **Tools**: screenshots, and files into other formats.<br>![Tools](docs/pictures/tools.png) | **Task Manager**: what your PC is doing, and an ✕ to end an app.<br>![Task Manager](docs/pictures/taskmgr.png) |
 | **Screen time**: how long you used each app, today and in the last 7 days.<br>![Screen time](docs/pictures/screentime.png) | **Clipboard**: what you copied, to paste, pin, search or drag out.<br>![Clipboard](docs/pictures/clipboard.png) |
-| **Notifications**: the same ones as in Windows' notification centre. A small count on the closed island says how many are new; click one to open its app, or swipe it aside.<br>![Notifications](docs/pictures/notifications.png) | **Quick Controls**: volume, brightness, Wi-Fi, Bluetooth, night light, dark mode and more.<br>![Quick Controls](docs/pictures/controls.png) |
+| **Notifications**: mirrors Windows notifications when running with a package identity.<br>![Notifications](docs/pictures/notifications.png) | **Quick Controls**: volume, brightness, Wi-Fi, Bluetooth, night light, dark mode and more.<br>![Quick Controls](docs/pictures/controls.png) |
 
 **Todo**: tasks to tick off. Write "pay rent friday" and it gets that day; overdue ones turn red, and done ones fold away under "3 done".
 
-**Popups**: volume, brightness, microphone, Caps Lock, Bluetooth devices,
-reminders and new notifications show in the island for a moment. A Wi-Fi
-network joined or left, and a Bluetooth device going away, can too: both are
-off at first, in **Settings, Popups**.
+**Popups**: volume, brightness, microphone, Caps Lock, Bluetooth devices and
+reminders show in the island for a moment. A Wi-Fi network joined or left, and
+a Bluetooth device going away, can too: both are off at first, in **Settings,
+Popups**.
 
 **Colours**: in **Settings, Appearance** there are several sets. "Wallpaper"
 takes its colour from your desktop picture and changes with it.
-
-*The pictures are drawn by the app itself with made-up content.*
 
 ### Keys
 
@@ -142,8 +117,8 @@ the PC was off, you see it at the next start.
 The Calendar tab can show the events of Google Calendar, Outlook or Todoist
 too, each calendar with a colour of its own. In **Settings, Calendar**, pick
 where your calendar is, follow the three steps to copy its secret link, and
-press **Paste link**: PixelPerch checks it at once and says how many events it
-found. There is no sign-in, and PixelPerch only reads the calendar, every half
+press **Paste link**: Turanium checks it at once and says how many events it
+found. There is no sign-in, and Turanium only reads the calendar, every half
 hour. Ten minutes before an event, the island says so; that can be switched
 off on the same page.
 
@@ -161,8 +136,8 @@ the top says what dragging out does:
 ### Convert files
 
 Open the Tools tab and choose files, or drag files onto the island and drop them
-on "Convert". The new file goes next
-to the original, which is never changed or overwritten.
+on "Convert". The new file goes next to the original, which is never changed or
+overwritten.
 
 | From | Into |
 | --- | --- |
@@ -180,10 +155,11 @@ with a password, and videos Windows can't play, can't be converted.
 
 ### Quick Controls
 
-A click on a tile switches it, including Windows' dark mode beside night light. The **›** opens a page inside the island: Wi-Fi
-networks, Bluetooth devices, accessibility, projecting and casting. Scroll over
-the tiles for the other pages. What your PC doesn't have, such as Wi-Fi on a
-desktop with a cable, is grey and comes last.
+A click on a tile switches it, including Windows' dark mode beside night light.
+The **›** opens a page inside the island: Wi-Fi networks, Bluetooth devices,
+accessibility, projecting and casting. Scroll over the tiles for the other
+pages. What your PC doesn't have, such as Wi-Fi on a desktop with a cable, is
+grey and comes last.
 
 ## The dock
 
@@ -201,37 +177,23 @@ Windows' taskbar:
 
 Drag apps to reorder them. Drop a file on an app to open it there.
 Right-click the Start button for Windows' quick links menu (as Win+X), and an
-app for **End task** when it is on in Windows' settings. To get
-Windows' own taskbar back, right-click the dock or PixelPerch's tray icon.
-Right-clicking the dock also gives Windows' Task Manager, Settings, Pause
-notch, Restart and Quit,
-so the tray icon can be switched off in **Settings, General** while the dock
-is on; with the dock off the icon stays, since it is then the way to Settings
-and Quit. If PixelPerch
-ever stops unexpectedly, Windows' taskbar comes back by itself.
+app for **End task** when it is on in Windows' settings. To get Windows' own
+taskbar back, right-click the dock or Turanium's tray icon. Right-clicking the
+dock also gives Windows' Task Manager, Settings, Pause notch, Restart and Quit,
+so the tray icon can be switched off in **Settings, General** while the dock is
+on; with the dock off the icon stays, since it is then the way to Settings and
+Quit. If Turanium ever stops unexpectedly, Windows' taskbar comes back by
+itself.
 
 ## File preview
 
 Select a file in Explorer or on the desktop and press **Space**. The arrow keys
 go on to the next file; Space or Esc closes it.
 
-## Updates
-
-**From the Microsoft Store:** the Store updates it.
-
-**With the setup file:** PixelPerch looks for a new version here on GitHub
-every ten minutes. When there is one, an **Update** button shows in the island.
-One click puts it in place, and your settings stay. Nothing is installed without that click, and only
-updates signed with this project's own key are accepted.
-
-To look right now: **Settings, Data & about**. To switch it off: **Settings,
-General**.
-
 ## Uninstall
 
-**Windows Settings, Apps, Installed apps, PixelPerch, Uninstall.** You can keep
-your settings and history, or delete them too. The copy from the Store always
-takes them with it, screenshots too, so copy the ones you want to keep first.
+**Windows Settings, Apps, Installed apps, Turanium, Uninstall.** You can keep
+your settings and history, or delete them too.
 
 ## What goes online
 
@@ -246,14 +208,14 @@ files is sent.
 | Your calendar's service (Google Calendar, Outlook, Todoist) | every half hour, once you pasted its link in Settings, Calendar | a request for that calendar, by its link |
 | Google | only when you pick "Search the web for …" | the words you typed |
 
-As with any website, these services see your internet address. The whole
-[privacy page](PRIVACY.md) is short, too.
+As with any website, these services see your internet address. See
+[PRIVACY.md](PRIVACY.md) for the full details.
 
 ## Your data
 
-Everything is in the `data` folder next to `pixelperch.exe`. Unless you chose
-another folder, that is `%LOCALAPPDATA%\Programs\PixelPerch\data`. The copy from
-the Store has a folder of its own, which **Settings, Data & about** opens.
+Everything is in the `data` folder next to `turanium.exe` (by default
+`%LOCALAPPDATA%\Programs\Turanium\data`, or `.\app\data` when installed with
+`scripts\install.ps1`).
 
 | What | Where |
 |---|---|
@@ -262,53 +224,30 @@ the Store has a folder of its own, which **Settings, Data & about** opens.
 | Screenshots, until you delete them | `screenshots\` |
 | Wallpapers you picked, and a copy of your own one | `wallpapers\` |
 | The last things opened from Search | `search.json` |
-| Notes | `notes.json` |
+| Text snippets and workspace profiles | `snippets.json`, `profiles.json` |
+| Notes and tasks | `notes.json`, `todo.json` |
 | Reminders, until a week after their time | `reminders.json` |
 | The links of the calendars you follow, always encrypted (their events are not kept) | `calendars.json` |
 | Where the files on the shelf are, not the files themselves | `shelf.json` |
 | How long each app was in front and in the background, for at most 14 days | `screentime.json` |
 
-Copies from password managers are encrypted, so only your Windows account can
-read them. You can also leave them out, in Settings. The copy from the Store
-leaves them out at first, and encrypts everything in this table except settings
-and pictures.
+Copies from password managers are encrypted with DPAPI so only your Windows
+account can read them. You can also leave them out in Settings.
 
 **Screen time** never leaves your PC. It counts only names of apps and minutes,
 not what you do in them. "Background" is how long an app ran behind another one,
 also in the tray, while you were at the PC; it counts for apps you have opened in
-the last days, and isn't part of the total. To stop it, switch the tab off in **Settings, Tabs**; the
-bin in the tab deletes what was counted.
+the last days, and isn't part of the total. To stop it, switch the tab off in
+**Settings, Tabs**; the bin in the tab deletes what was counted.
 
 ## Questions
-
-**I see every notification twice.** Windows still shows its own banner. Turn
-off "Show notification banners" in Windows Settings, System, Notifications.
 
 **A song doesn't show up.** The app that plays it must appear in Windows' own
 media controls. Browsers, Spotify and most players do.
 
-**Something is wrong.**
-[Open an issue](https://github.com/Rover1218/PixelPerch/issues) and say what
-you did, what happened, and your Windows version.
-
-## Build it yourself
-
-You need [Rust](https://rustup.rs) with the Visual Studio C++ build tools.
-
-```powershell
-git clone https://github.com/Rover1218/PixelPerch
-cd PixelPerch
-cargo test
-cargo build --release
-```
-
-`target\release\pixelperch.exe` is the app. Renamed to `PixelPerch-Setup.exe`
-it is the setup. How the code is put together and how releases are made is in
-[CLAUDE.md](CLAUDE.md), for people as well as for coding agents.
+**Notifications tab is greyed out.** Windows requires a signed package identity
+to read system notifications, which local builds do not embed.
 
 ## Licence
 
-[MIT](LICENSE). The logos in `res/brands` belong to their owners and are only
-used to point to their services; see
-[res/brands/LICENSE.txt](res/brands/LICENSE.txt). PixelPerch has nothing to do
-with Microsoft, Apple or any of the services it links to.
+MIT, bkz. [LICENSE](LICENSE).

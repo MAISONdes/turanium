@@ -177,17 +177,6 @@ Fit
 Fitted to its apps, or along the whole edge like Windows' taskbar
 Floating
 Floating shape only
-Flux Settings
-Flux Setup
-Flux is based on PixelPerch by Rover1218 (MIT licence).
-Flux is removed
-Flux is running
-Flux is still in use: {}
-Flux is still running and couldn't be closed: {}
-Flux isn't in that folder any more
-Flux needs Windows 11.
-Flux's controls on the island, or Windows' quick settings
-Flux's own dock
 Focus
 Focus finished
 Focus time
@@ -414,13 +403,13 @@ On the island, 10 minutes before each one starts
 On the left, under “Settings for my calendars”, pick a calendar.
 One moment
 Only icons on the buttons
-Only read: Flux never changes your calendar.
+Only read: Turanium never changes your calendar.
 Only that screen's
 Open
-Open Flux when you sign in
 Open Google Calendar's settings with the button below.
 Open Outlook's shared calendar settings with the button below.
 Open Todoist's integration settings with the button below.
+Open Turanium when you sign in
 Open after hovering
 Open config file
 Open corners
@@ -458,7 +447,6 @@ Profile
 Profile is empty
 Profiles
 Project
-Project page
 Push the pointer against the edge to bring the dock back
 Quick
 Quick Controls
@@ -474,8 +462,8 @@ Recovery
 Reminder
 Remote Desktop
 Remove
-Remove Flux
-Remove Flux from this PC?
+Remove Turanium
+Remove Turanium from this PC?
 Removing. Windows may ask for your permission…
 Rest the pointer on the island at the top of the screen to open it. It starts with Windows; that and everything else is in its Settings.
 Restart
@@ -559,7 +547,6 @@ Sticky keys aren't available
 Stopped; the rest wasn't converted
 Storage
 Sunset
-Support Flux
 Switch to dark mode
 Switch to light mode
 Synced lyrics
@@ -621,7 +608,7 @@ This file can't be made into that format
 This file can't be read: {}
 This file couldn't be converted
 This file isn't whole ({} names)
-This is Flux {}
+This is Turanium {}
 This is the newest
 This needs Microsoft Office or LibreOffice
 This profile is full.
@@ -645,6 +632,16 @@ Town or city
 Troubleshoot
 Try again
 Try another word, or another tab
+Turanium Settings
+Turanium Setup
+Turanium is removed
+Turanium is running
+Turanium is still in use: {}
+Turanium is still running and couldn't be closed: {}
+Turanium isn't in that folder any more
+Turanium needs Windows 11.
+Turanium's controls on the island, or Windows' quick settings
+Turanium's own dock
 Turn auto-hide off
 Turn auto-hide on
 Turn off an app's banners in Windows to see it only here
@@ -669,7 +666,7 @@ Update ready
 Updated
 Updates
 Updates come from the Microsoft Store
-Use Flux's taskbar
+Use Turanium's taskbar
 VPN
 Version {}
 Violet
@@ -693,7 +690,7 @@ Whatever you start shows up here
 When a network connects or disconnects
 When nothing is playing
 When several apps have music, the island shows this one
-Where Flux goes
+Where Turanium goes
 Where things are kept, and the version
 Which assistants the AI tab shows
 Which monitor shows the island
@@ -711,7 +708,7 @@ Windows
 Windows Security
 Windows Update
 Windows asks for your permission once
-Windows asks once; Flux then restarts
+Windows asks once; Turanium then restarts
 Windows behind don't show through; music colours still do
 Windows blue
 Windows can't read that picture

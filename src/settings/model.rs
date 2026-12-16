@@ -149,7 +149,7 @@ pub fn pages() -> Vec<Page> {
             colour: Rgba(0x8A, 0x8F, 0x98, 0xFF),
             rows: {
                 let mut rows = vec![
-                    row(k!("Start with Windows"), k!("Open Flux when you sign in"), toggle("general", "start_with_windows", |c| c.general.start_with_windows)),
+                    row(k!("Start with Windows"), k!("Open Turanium when you sign in"), toggle("general", "start_with_windows", |c| c.general.start_with_windows)),
                 ];
                 if crate::update::ENABLED {
                     rows.push(row(k!("Look for updates"), k!("On GitHub, every 10 minutes; they are installed when you say so"), toggle("general", "updates", |c| c.general.updates)));
@@ -272,11 +272,11 @@ pub fn pages() -> Vec<Page> {
         Page {
             title: k!("Taskbar"),
             glyph: '\u{E75B}',
-            subtitle: k!("Flux's own dock"),
+            subtitle: k!("Turanium's own dock"),
             colour: Rgba(0x2F, 0x7F, 0xEA, 0xFF),
             rows: vec![
                 row(
-                    k!("Use Flux's taskbar"),
+                    k!("Use Turanium's taskbar"),
                     k!("Hides Windows' taskbar while on. Right-click the dock for Show Windows taskbar."),
                     toggle("taskbar", "enabled", |c| c.taskbar.enabled),
                 ),
@@ -388,7 +388,7 @@ pub fn pages() -> Vec<Page> {
                 row(k!("Keyboard language"), k!("Shown when you have more than one; a click switches"), toggle("taskbar", "language", |c| c.taskbar.language)),
                 row(
                     k!("Battery opens"),
-                    k!("Flux's controls on the island, or Windows' quick settings"),
+                    k!("Turanium's controls on the island, or Windows' quick settings"),
                     Control::Choice {
                         table: "taskbar",
                         key: "battery",

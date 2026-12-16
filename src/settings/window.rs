@@ -52,7 +52,7 @@ use crate::update::Status;
 use crate::ui::painter::{Align, Painter, TextCache, TextStyle, draw_on};
 use crate::ui::touch;
 
-const CLASS: PCWSTR = w!("FluxSettings");
+const CLASS: PCWSTR = w!("TuraniumSettings");
 const START_W: f32 = 940.0;
 const START_H: f32 = 660.0;
 const MIN_W: f32 = 780.0;
@@ -82,9 +82,6 @@ const NAV_X: f32 = 8.0;
 const NAV_ICON: f32 = 16.0;
 const NAV_BAR_W: f32 = 3.0;
 const NAV_BAR_H: f32 = 16.0;
-/// The Support link's gap from the sidebar's foot, and its heart's colour.
-const SUPPORT_FOOT: f32 = 16.0;
-const SUPPORT_PINK: Rgba = Rgba(0xE0, 0x4F, 0x8A, 0xFF);
 /// The island preview at the top of Appearance.
 const PREVIEW_H: f32 = 122.0;
 /// Windows' message when the pointer leaves the window.
@@ -111,8 +108,6 @@ enum Hit {
     Unskip(String),
     OpenData,
     OpenConfig,
-    Project,
-    Support,
     CheckUpdate,
     InstallUpdate,
     Cal(CalHit),
@@ -227,7 +222,7 @@ fn create(dev: &RenderDevice) -> Result<()> {
         let hwnd = CreateWindowExW(
             WS_EX_NOREDIRECTIONBITMAP,
             CLASS,
-            &HSTRING::from(tr("Flux Settings")),
+            &HSTRING::from(tr("Turanium Settings")),
             WS_OVERLAPPEDWINDOW,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
@@ -620,8 +615,6 @@ impl Win {
             }
             Hit::OpenData => shell_open(&config::data_dir().to_string_lossy()),
             Hit::OpenConfig => shell_open(&config::config_path().to_string_lossy()),
-            Hit::Project => shell_open(crate::update::PAGE),
-            Hit::Support => shell_open(crate::update::SPONSOR),
             Hit::CheckUpdate => crate::update::check_now(),
             Hit::InstallUpdate => crate::update::ask_install(),
             Hit::Slider(i, track) => {
@@ -790,7 +783,7 @@ impl Win {
     /// The title bar, in the current language.
     fn retitle(&self) {
         unsafe {
-            let _ = SetWindowTextW(self.hwnd, &HSTRING::from(tr("Flux Settings")));
+            let _ = SetWindowTextW(self.hwnd, &HSTRING::from(tr("Turanium Settings")));
         }
     }
 
@@ -815,32 +808,39 @@ impl View {
         if backdrop {
             p.round_rect(RectF { x: 0.0, y: 0.0, w, h }, 0.0, SOLID);
         }
-        self.draw_sidebar(p, h, hits);
+        self.draw_sidebar(p, hits);
         self.draw_page(p, RectF { x: SIDEBAR_W, y: 0.0, w: w - SIDEBAR_W, h }, hits);
     }
 
-    fn draw_sidebar(&self, p: &mut Painter, h: f32, hits: &mut Vec<(RectF, Hit)>) {
+    fn draw_sidebar(&self, p: &mut Painter, hits: &mut Vec<(RectF, Hit)>) {
         draw_brand(p);
         for (i, page) in self.pages.iter().enumerate() {
             let r = RectF { x: NAV_X, y: NAV_TOP + i as f32 * NAV_STEP, w: SIDEBAR_W - 2.0 * NAV_X, h: NAV_H };
             self.draw_nav(p, r, page, i == self.page);
             hits.push((r, Hit::Nav(i)));
         }
-        if let Some(r) = support_spot(h, self.pages.len()) {
-            self.draw_support(p, r);
-            hits.push((r, Hit::Support));
-        }
-    }
-
-    /// The sidebar's Support link: a heart and its words, lit on hover.
-    fn draw_support(&self, p: &mut Painter, r: RectF) {
-        nav_item(p, r, self.ptr.look(r), false, SUPPORT_PINK, '\u{EB52}', tr("Support Flux"));
     }
 
     /// One page in the sidebar: its icon in its colour and its name, on a
     /// lighter layer with the accent's bar beside it when chosen.
     fn draw_nav(&self, p: &mut Painter, r: RectF, page: &Page, on: bool) {
-        nav_item(p, r, self.ptr.look(r), on, page.colour, page.glyph, tr(page.title));
+        let look = self.ptr.look(r);
+        let fill = match (on, look) {
+            (true, Look::Pressed) | (false, Look::Hover) => 0x0A,
+            (true, _) => 0x0F,
+            (false, Look::Pressed) => 0x06,
+            (false, Look::Idle) => 0x00,
+        };
+        if fill > 0 {
+            p.round_rect(r, R_CONTROL, faint(fill));
+        }
+        if on {
+            let bar = RectF { x: r.x, y: r.y + (r.h - NAV_BAR_H) / 2.0, w: NAV_BAR_W, h: NAV_BAR_H };
+            p.round_rect(bar, NAV_BAR_W / 2.0, p.theme.accent);
+        }
+        p.icon(page.glyph, RectF { x: r.x + 14.0, w: NAV_ICON, ..r }, NAV_ICON, page.colour);
+        let st = TextStyle { size: 14.0, color: WHITE, ..TextStyle::default() };
+        p.text(tr(page.title), RectF { x: r.x + 44.0, w: r.w - 50.0, ..r }, &st);
     }
 
     fn clamp_selected_profile(&mut self) {
@@ -1136,43 +1136,13 @@ impl View {
     }
 }
 
-/// A tiny island as the logo, the app's name and "Settings".
-/// Where the Support link sits: at the sidebar's foot, when that is
-/// clear of the pages above it; otherwise only the About card has it.
-fn support_spot(h: f32, pages: usize) -> Option<RectF> {
-    let y = h - SUPPORT_FOOT - NAV_H;
-    let below_pages = NAV_TOP + pages as f32 * NAV_STEP;
-    (y >= below_pages).then_some(RectF { x: NAV_X, y, w: SIDEBAR_W - 2.0 * NAV_X, h: NAV_H })
-}
-
-/// A sidebar line, as Windows' navigation draws it: lit under the pointer;
-/// when chosen, on a lighter layer with a short accent bar at its start.
-fn nav_item(p: &mut Painter, r: RectF, look: Look, on: bool, colour: Rgba, glyph: char, name: &str) {
-    let fill = match (on, look) {
-        (true, Look::Pressed) | (false, Look::Hover) => 0x0A,
-        (true, _) => 0x0F,
-        (false, Look::Pressed) => 0x06,
-        (false, Look::Idle) => 0x00,
-    };
-    if fill > 0 {
-        p.round_rect(r, R_CONTROL, faint(fill));
-    }
-    if on {
-        let bar = RectF { x: r.x, y: r.y + (r.h - NAV_BAR_H) / 2.0, w: NAV_BAR_W, h: NAV_BAR_H };
-        p.round_rect(bar, NAV_BAR_W / 2.0, p.theme.accent);
-    }
-    p.icon(glyph, RectF { x: r.x + 14.0, w: NAV_ICON, ..r }, NAV_ICON, colour);
-    let st = TextStyle { size: 14.0, color: WHITE, ..TextStyle::default() };
-    p.text(name, RectF { x: r.x + 44.0, w: r.w - 50.0, ..r }, &st);
-}
-
 /// The app's name over "Settings", beside its little notch.
 fn draw_brand(p: &mut Painter) {
     let accent = p.theme.accent;
     p.round_rect(RectF { x: 20.0, y: 32.0, w: 26.0, h: 10.0 }, 5.0, Rgba(0, 0, 0, 0xFF));
     p.circle(41.0, 37.0, 2.0, accent);
     let title = TextStyle { size: 14.0, weight: 600, color: WHITE, ..TextStyle::default() };
-    p.text("Flux", RectF { x: 56.0, y: 22.0, w: 160.0, h: 20.0 }, &title);
+    p.text("Turanium", RectF { x: 56.0, y: 22.0, w: 160.0, h: 20.0 }, &title);
     let sub = TextStyle { size: 12.0, color: faint(0xA8), ..TextStyle::default() };
     p.text(tr("Settings"), RectF { x: 56.0, y: 41.0, w: 160.0, h: 16.0 }, &sub);
 }
@@ -1238,7 +1208,7 @@ fn row_height(r: &Row, w: f32, cfg: &Config) -> f32 {
         Control::Player => apps::player_height(cfg, w),
         Control::Muted | Control::Skipped => 100.0,
         Control::DataFolder => 150.0,
-        Control::Updates => 136.0,
+        Control::Updates => if crate::update::ENABLED { 112.0 } else { 76.0 },
         Control::Calendars => calendars::height(feeds::feeds().len()),
         Control::Language => language_height(w),
         _ if r.desc.is_empty() => ROW_H,
@@ -1312,12 +1282,8 @@ fn draw_updates(p: &mut Painter, ptr: &Pointer, r: RectF, status: &Status, hits:
     };
     p.text(&line, RectF { x: r.x + INSET, y: r.y + 40.0, w: r.w - 2.0 * INSET, h: 18.0 }, &st);
     if crate::update::ENABLED {
-        draw_buttons(p, ptr, r.x + INSET, r.y + 68.0, [(label, hit), (tr("Project page"), Hit::Project), (tr("Support Flux"), Hit::Support)], hits);
-    } else {
-        draw_buttons(p, ptr, r.x + INSET, r.y + 68.0, [(tr("Project page"), Hit::Project), (tr("Support Flux"), Hit::Support)], hits);
+        draw_buttons(p, ptr, r.x + INSET, r.y + 68.0, [(label, hit)], hits);
     }
-    let attr = TextStyle { size: 11.5, color: faint(0x88), ..TextStyle::default() };
-    p.text(tr("Flux is based on PixelPerch by Rover1218 (MIT licence)."), RectF { x: r.x + INSET, y: r.y + 108.0, w: r.w - 2.0 * INSET, h: 18.0 }, &attr);
 }
 
 /// What a theme card says: the built-in ones in the current language,
@@ -1406,8 +1372,9 @@ mod tests {
             drag: None,
             provider: 0,
             apps_said: None,
-            snippets: Vec::new(),
-            profiles: Vec::new(),
+            // One snippet and one profile, so their pages have something to click like every other.
+            snippets: vec![crate::search::snippets::Snippet { key: ";sig".into(), text: "Regards".into() }],
+            profiles: vec![crate::search::profiles::Profile { name: "Work".into(), items: Vec::new() }],
             selected_profile: 0,
             profile_said: None,
             ptr,
@@ -1422,15 +1389,6 @@ mod tests {
         let mut hits = Vec::new();
         crate::ui::painter::shot::take(name, W as u32, H as u32, |p| v.draw(p, true, &mut hits));
         hits
-    }
-
-    #[test]
-    fn support_sits_at_the_sidebar_foot_only_when_it_fits_under_the_pages() {
-        let n = pages().len();
-        let r = support_spot(H, n).expect("room at the first size");
-        assert!(r.y >= NAV_TOP + n as f32 * NAV_STEP, "under the last page");
-        assert!(r.y + r.h <= H, "inside the window");
-        assert_eq!(support_spot(NAV_TOP + n as f32 * NAV_STEP, n), None, "no room, no link");
     }
 
     #[test]

@@ -164,7 +164,7 @@ mod tests {
             "192.168.1.10:99999",
             "main.rs",
             "notes.md",
-            "flux.exe",
+            "turanium.exe",
             "report.pdf",
             "1.5",
             "3.14",

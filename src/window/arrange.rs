@@ -224,7 +224,7 @@ pub fn is_excluded_class(class: &str) -> bool {
     EXCLUDED_CLASSES.contains(&class)
 }
 
-/// Pure window properties inspected to decide whether Flux may arrange a window.
+/// Pure window properties inspected to decide whether Turanium may arrange a window.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TargetFacts<'a> {
     pub is_window: bool,
@@ -304,7 +304,7 @@ pub fn foreground_window() -> isize {
     unsafe { GetForegroundWindow().0 as isize }
 }
 
-/// True when `hwnd` belongs to this Flux process.
+/// True when `hwnd` belongs to this Turanium process.
 pub fn is_own_window(hwnd: isize) -> bool {
     if hwnd == 0 {
         return false;
@@ -539,7 +539,7 @@ fn run_action(hwnd: isize, action: Action, toggle_maximize: bool) -> Result<(), 
 }
 
 /// Applies `action` to `hwnd` (toggling maximise). Call from a worker thread so
-/// a hung target process cannot stall Flux's UI thread.
+/// a hung target process cannot stall Turanium's UI thread.
 pub fn apply(hwnd: isize, action: Action) -> Result<(), String> {
     run_action(hwnd, action, true)
 }

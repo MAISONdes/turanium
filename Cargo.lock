@@ -104,21 +104,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f35b0b9b788e7109a8eb0607f5c8a13495edee3ef8e246f60f0664a7cd25b277"
 
 [[package]]
-name = "flux"
-version = "1.2.10"
-dependencies = [
- "chrono",
- "chrono-tz",
- "embed-resource",
- "rrule",
- "serde",
- "serde_json",
- "toml",
- "windows",
- "windows-core 0.101.0",
-]
-
-[[package]]
 name = "futures-core"
 version = "0.3.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -481,6 +466,21 @@ name = "toml_writer"
 version = "1.2.0+spec-1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "009dbb7700f11c55ef83aebbe4c0e9cf1f1ac0844bd8d6f00dc38f302026e13a"
+
+[[package]]
+name = "turanium"
+version = "1.2.10"
+dependencies = [
+ "chrono",
+ "chrono-tz",
+ "embed-resource",
+ "rrule",
+ "serde",
+ "serde_json",
+ "toml",
+ "windows",
+ "windows-core 0.101.0",
+]
 
 [[package]]
 name = "unicode-ident"

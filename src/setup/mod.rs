@@ -1,5 +1,5 @@
-//! Setting Flux up on a PC. There is one program: released as
-//! Flux-Setup.exe it opens a window that puts a copy of itself where
+//! Setting Turanium up on a PC. There is one program: released as
+//! Turanium-Setup.exe it opens a window that puts a copy of itself where
 //! the user wants it; that copy is the app, and can update and remove itself.
 
 pub mod identity;
@@ -94,18 +94,18 @@ mod tests {
     #[test]
     #[cfg_attr(feature = "store", ignore = "the Store sets it up")]
     fn the_download_installs_and_the_copy_is_the_app() {
-        assert_eq!(asked(r"C:\D\Flux-Setup.exe", &[]), Some(Job::Install));
-        assert_eq!(asked(r"C:\D\flux-setup (2).exe", &[]), Some(Job::Install));
-        assert_eq!(asked(r"C:\Setup\flux.exe", &[]), None);
-        assert_eq!(asked(r"C:\P\flux.exe", &["--settings"]), None);
+        assert_eq!(asked(r"C:\D\Turanium-Setup.exe", &[]), Some(Job::Install));
+        assert_eq!(asked(r"C:\D\turanium-setup (2).exe", &[]), Some(Job::Install));
+        assert_eq!(asked(r"C:\Setup\turanium.exe", &[]), None);
+        assert_eq!(asked(r"C:\P\turanium.exe", &["--settings"]), None);
     }
 
     #[test]
     #[cfg_attr(feature = "store", ignore = "the Store sets it up")]
     fn folders_must_be_whole_paths() {
-        assert_eq!(asked(r"C:\T\Flux-Setup.exe", &[UPDATE, r"D:\P"]), Some(Job::Update(r"D:\P".into())));
-        assert_eq!(asked(r"C:\T\Flux-Setup.exe", &[UPDATE]), None);
-        assert_eq!(asked(r"C:\T\Flux-Setup.exe", &[UNINSTALL_FROM, "P"]), None);
-        assert_eq!(asked(r"C:\T\Flux-Setup.exe", &[TRUST]), Some(Job::Trust(true)));
+        assert_eq!(asked(r"C:\T\Turanium-Setup.exe", &[UPDATE, r"D:\P"]), Some(Job::Update(r"D:\P".into())));
+        assert_eq!(asked(r"C:\T\Turanium-Setup.exe", &[UPDATE]), None);
+        assert_eq!(asked(r"C:\T\Turanium-Setup.exe", &[UNINSTALL_FROM, "P"]), None);
+        assert_eq!(asked(r"C:\T\Turanium-Setup.exe", &[TRUST]), Some(Job::Trust(true)));
     }
 }

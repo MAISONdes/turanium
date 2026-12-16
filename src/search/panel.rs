@@ -1218,15 +1218,15 @@ mod tests {
 
     #[test]
     #[ignore = "a picture"]
-    fn picture_search_flux_link() {
+    fn picture_search_turanium_link() {
         let mut s = typed_for_picture("github.com", None, CommandState::default());
         assert!(matches!(s.found[0].target, Target::Link(_)));
-        crate::ui::painter::shot::tab_as("search-flux-link", PanelId::Search, |p, area, hits| s.draw(p, area, hits));
+        crate::ui::painter::shot::tab_as("search-turanium-link", PanelId::Search, |p, area, hits| s.draw(p, area, hits));
     }
 
     #[test]
     #[ignore = "a picture"]
-    fn picture_search_flux_path() {
+    fn picture_search_turanium_path() {
         let entry = |name: &str, is_dir: bool| pathopen::PathEntry { path: format!(r"D:\Demo\{name}"), name: name.into(), is_dir };
         let listing = PathListing {
             direct: None,
@@ -1234,25 +1234,25 @@ mod tests {
         };
         let mut s = typed_for_picture(r"D:\Demo\P", Some(listing), CommandState::default());
         assert!(s.found.iter().all(|f| !matches!(f.target, Target::Web(_))));
-        crate::ui::painter::shot::tab_as("search-flux-path", PanelId::Search, |p, area, hits| s.draw(p, area, hits));
+        crate::ui::painter::shot::tab_as("search-turanium-path", PanelId::Search, |p, area, hits| s.draw(p, area, hits));
     }
 
     #[test]
     #[ignore = "a picture"]
-    fn picture_search_flux_volume() {
+    fn picture_search_turanium_volume() {
         let state = CommandState { audio: AudioState::Ready(55, false), brightness: Some(70), light_theme: Some(true), ..CommandState::default() };
         let mut s = typed_for_picture("ses 40", None, state);
         assert_eq!(s.found[0].target, Target::Command(Command::SetVolume(40)));
-        crate::ui::painter::shot::tab_as("search-flux-volume", PanelId::Search, |p, area, hits| s.draw(p, area, hits));
+        crate::ui::painter::shot::tab_as("search-turanium-volume", PanelId::Search, |p, area, hits| s.draw(p, area, hits));
     }
 
     #[test]
     #[ignore = "a picture"]
-    fn picture_search_flux_dark() {
+    fn picture_search_turanium_dark() {
         let state = CommandState { audio: AudioState::Ready(55, false), brightness: Some(70), light_theme: Some(true), ..CommandState::default() };
         let mut s = typed_for_picture("karanlık", None, state);
         assert_eq!(s.found[0].target, Target::Command(Command::SetTheme { light: false }));
-        crate::ui::painter::shot::tab_as("search-flux-dark", PanelId::Search, |p, area, hits| s.draw(p, area, hits));
+        crate::ui::painter::shot::tab_as("search-turanium-dark", PanelId::Search, |p, area, hits| s.draw(p, area, hits));
     }
 
     #[test]

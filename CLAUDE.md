@@ -1,4 +1,4 @@
-# Flux: notes for coding agents and contributors
+# Turanium: notes for coding agents
 
 A Dynamic-Island-style notch and a taskbar replacement ("the dock") for
 Windows 11. One Rust program of about 5 MB, no framework, no web view. The
@@ -6,28 +6,26 @@ Windows 11. One Rust program of about 5 MB, no framework, no web view. The
 and what to watch out for. Keep it true: when you change something described
 here, change it here too.
 
-## This is a fork
+## Origin
 
-Flux is a personal fork of PixelPerch 1.2.10 by Rover1218 (MIT, see
-`LICENSE`), with features ported from the earlier Flux (Rust + Slint, kept
-under `legacy/flux-slint` and not built). What differs from upstream:
+Based on PixelPerch 1.2.10 (MIT). The upstream name does not appear in the app
+or README; `LICENSE` is preserved as-is, and `legacy/flux-slint` archives the
+earlier Rust + Slint version (not built).
 
-- **Names**: the exe is `flux.exe`, installed to `%LOCALAPPDATA%\Programs\Flux`;
-  window classes, the Run value, the Uninstall key and the clipboard marker
-  all say Flux, so it can sit next to the real PixelPerch.
-- **No updates from upstream**: `update::ENABLED` is false. Nothing asks
-  GitHub; the switch and the button are hidden. The update code still builds
-  and its tests still run.
-- **No package identity**: `setup::identity::ENABLED` is false. The signed
-  package in `package\` belongs to PixelPerch (its name and `pixelperch.exe`
-  are inside, and the key is gone), so the setup neither registers it nor asks
-  for an administrator, and the Notifications tab is greyed out. A package of
-  our own would need a certificate of our own.
-- **Release, Store and signing** (`release.ps1`, `store.ps1`, `sign-update.ps1`,
-  `make-keys.ps1`, `make-package.ps1`) are upstream's and not used here.
-- The owner of this fork decides features; upstream's product decisions below
-  are kept as background, not as rules. In particular, window management
-  (snapping, always on top, moving to another screen) is wanted here.
+## Local build notes and extras
+
+- **Names**: the exe is `turanium.exe`, installed by default to
+  `%LOCALAPPDATA%\Programs\Turanium`; window classes (`Turanium*`), the Run
+  value (`Turanium`), the Uninstall key (`...\Uninstall\Turanium`), the
+  single-instance mutex (`Local\Turanium.SingleInstance`) and the clipboard
+  marker (`TuraniumInternal`) all use Turanium.
+- **Updates disabled**: `update::ENABLED` is false and `FEED` defaults to
+  `None` (overridable at build time via `TURANIUM_FEED`). The update switch and
+  button are hidden; the update code still builds and its tests still run.
+- **No embedded package identity**: `setup::identity::ENABLED` is false and
+  `PACKAGE`/`CERTIFICATE` in `src/setup/identity.rs` are empty slices. The
+  setup neither registers a sparse package nor asks for an administrator, and
+  the Notifications tab is greyed out.
 - **Search extras** (`src/search/`): direct URL opening (`url.rs`), typed
   local/UNC path opening and `Tab` completion (`pathopen.rs`), `Ctrl+Shift+Enter`
   elevation via `ShellExecuteExW` `runas` with `wt.exe` fallback for Windows
@@ -60,13 +58,10 @@ under `legacy/flux-slint` and not built). What differs from upstream:
 ## Commands
 
 ```powershell
-cargo test --quiet                      # all tests; about a second
-cargo build --release                   # 1 to 4 minutes (LTO)
+cargo test --quiet                                              # all tests; about a second
+cargo test --quiet --features store                             # store-feature build tests
+cargo build --release                                           # 1 to 4 minutes (LTO)
 powershell -ExecutionPolicy Bypass -File scripts\install.ps1    # build, then install to .\app and start
-python scripts\pictures.py              # draws docs\pictures again (needs Pillow)
-python scripts\film.py                  # the README's film, link.png and dist\film.mp4 (needs ffmpeg too)
-powershell -ExecutionPolicy Bypass -File scripts\release.ps1 -Version 1.2.3 -Notes "..." -Publish
-powershell -ExecutionPolicy Bypass -File scripts\store.ps1      # the Microsoft Store's package, into dist
 ```
 
 - Rust 2024, `windows` crate 0.101, MSVC toolchain. `.cargo/config.toml` links
@@ -75,10 +70,9 @@ powershell -ExecutionPolicy Bypass -File scripts\store.ps1      # the Microsoft 
   LibreOffice, play with the tray). Read one before running it. Those called
   `picture_...` only draw pictures and are safe.
 - On the owner's PC, Rust is in `E:\Rust` and everything the build writes
-  belongs on `E:`, never on `C:`. `install.ps1` and `release.ps1` set this up.
-  For cargo by hand, set:
-  `RUSTUP_HOME=E:\Rust\rustup`, `CARGO_HOME=E:\Rust\cargo`,
-  `TEMP` and `TMP` = `<repo>\.tmp`, and put `E:\Rust\cargo\bin` on `PATH`.
+  belongs on `E:`, never on `C:`. `install.ps1` sets this up. For cargo by hand,
+  set: `RUSTUP_HOME=E:\Rust\rustup`, `CARGO_HOME=E:\Rust\cargo`, `TEMP` and
+  `TMP` = `<repo>\.tmp`, and put `E:\Rust\cargo\bin` on `PATH`.
 - `app\`, `.tmp\`, `dist\` and `target\` are not in git. `app\` is the owner's
   own installed copy, **with their settings and history in `app\data`**.
 
@@ -122,7 +116,7 @@ comments and order stay.
 | Folder | What is in it |
 |---|---|
 | `app.rs`, `layout.rs`, `presence.rs`, `monitors.rs` | the island: sizes, when it hides, goes slim or opens, which screen |
-| `window/` | the overlay window, tray icon, hotkeys, keyboard hooks, watching other windows |
+| `window/` | the overlay window, tray icon, hotkeys, keyboard hooks, window arrangement, watching other windows |
 | `render/`, `ui/` | compositor visuals, devices, pictures; painter, tabs, text field, logos |
 | `music/`, `search/`, `ai/`, `calendar/` (with reminders), `todo/`, `notes/`, `widgets/`, `wallpaper/`, `tools/`, `shelf/`, `taskmgr/`, `screentime/`, `clipboard/`, `notifications/`, `controls/` | one per tab |
 | `popups/` | volume, brightness, Caps Lock and so on, and keeping Windows' own popups away |
@@ -141,7 +135,6 @@ Every file starts with a `//!` comment saying what it is for. Read that first.
 - **Speed** (`[taskbar] speed`): `IslandVisual::set_pace` scales its springs
   and fades; the bars get it from the config, popups from the thread-local
   `taskbar::pace()`, the zoom from `Lens::step(pace)`.
-
 - **Hiding Windows' taskbar** (`explorer.rs`): it is set to auto-hide and its
   windows are hidden. What it was before goes into `data\taskbar-hidden.txt`
   *first*, so every way out can restore it: quitting, the next start, and the
@@ -202,87 +195,37 @@ There is **one exe with several jobs** (`src/setup/mod.rs`):
 | `--settings`, `--watchdog <pid>` | opens Settings; see "The dock" |
 | anything else | the app |
 
-Installing is per user: no administrator, an entry in `HKCU\...\Uninstall`, a
-Start menu shortcut, and the Run entry the app itself writes at its start.
+Installing is per user: no administrator, an entry in `HKCU\...\Uninstall\Turanium`,
+a Start menu shortcut (`Turanium.lnk`), and the Run entry (`Turanium`) the app
+itself writes at its start.
 
-**Package identity** (`setup/identity.rs`). Reading notifications needs one. A
-small signed package (`package\pixelperch.msix`) with an "external location"
-gives it to the exe in its folder.
+**Package identity** (`setup/identity.rs`). Reading notifications needs one. In
+this copy `setup::identity::ENABLED` is `false` and no package or certificate is
+embedded (`PACKAGE` and `CERTIFICATE` are empty slices).
 
 - Windows ends every process of a package when the package is removed. So the
   setup must not belong to it: as built, the manifest names a package that
-  doesn't exist (`PixelPerch.SetupApp`), and installing writes the same bytes
-  with `PixelPerch.Personal`. Both names have the same length on purpose.
-- The certificate's key was destroyed after signing (`make-package.ps1`), so
-  trusting it can't be abused. A new package therefore means a new certificate
-  and one more administrator question for everybody. Avoid changing
-  `package\content`.
-- The setup runs in the downloads folder and asks for an administrator, so it
+  doesn't exist (`Turanium.SetupApp`), and installing writes the same bytes
+  with `Turanium.Personal`. Both suffixes (`SetupApp` and `Personal`) have the
+  same length (8 bytes) on purpose.
+- The setup runs in the downloads folder and can ask for an administrator, so it
   loads DLLs only from System32 (`build.rs`, `setup::run`). Keep that.
 
-**Updates** (`src/update/`). 20 seconds after the start and then every ten
-minutes, the app reads `update.json` from the newest GitHub release. It holds
-the version, size, SHA-256 and an ECDSA P-256 signature over all three, checked
-with `res\update-key.txt`. A newer version is fetched, checked, and offered; it
-is installed only on a click.
-
-- `signed_text` in `update/offer.rs` and the text in `scripts\sign-update.ps1`
-  must stay the same.
-- To try updates without GitHub, build with `PIXELPERCH_FEED` set to an address
-  such as `http://127.0.0.1:8765/` and serve the two files there. `release.ps1`
-  clears that variable.
+**Updates** (`src/update/`). Disabled in this copy (`update::ENABLED = false`,
+`FEED = None`). When enabled and built with `TURANIUM_FEED` set to a base URL
+such as `http://127.0.0.1:8765/`, it reads `update.json` and verifies an ECDSA
+P-256 signature over `Turanium update\n<version>\n<size>\n<sha256>` against
+`res\update-key.txt`.
 
 ## Making a release
 
-1. Everything committed, tests green, on the branch that is pushed.
-2. The update key is in `..\PixelPerch-Keys\update-key.txt`, next to the
-   repository, never inside it. **Never print, commit or upload it.** If it is
-   lost, installed copies can't be updated any more. Don't run `make-keys.ps1`
-   on a PC without it: that would make a different key.
-3. `scripts\release.ps1 -Version X.Y.Z -Notes "..." -Publish` (with `-Gh <path>`
-   if the GitHub CLI isn't on `PATH`). It sets the version in `Cargo.toml`,
-   tests, builds, signs, commits, tags, pushes, and creates the release with
-   both files. Without `-Publish` it only fills `dist\`.
-4. If it stops after the tag was pushed, create the release by hand with the
-   files in `dist\`:
-   `gh release create vX.Y.Z dist\PixelPerch-Setup.exe dist\update.json --latest`.
-5. A release must always have both files, under exactly these names.
+Not used in this copy: `scripts\release.ps1`, `sign-update.ps1`, `make-keys.ps1`
+and `make-package.ps1` are unused upstream scripts.
 
 ## The Microsoft Store's copy
 
-Live since 2026-12-08: https://apps.microsoft.com/detail/9P2959VB9726. A new
-version is a GitHub release and one upload there (Partner Center, **Start
-update**, Packages), which only the owner can do.
-
-`cargo --features store`, built and packed by `scripts\store.ps1` into
-`dist\PixelPerch-Store-<version>.msix`. It is unsigned: the Store signs it. What
-to fill in there is in `package\store\listing.md`; its pictures come from
-`python scripts\pictures.py store`. `src/store.rs` is the only new module;
-everywhere else, look for `STORE`. What is different, and why:
-
-- **No setup, no updater, no certificate.** Windows installs, updates and
-  removes it, and the package itself gives the identity. `build.rs` leaves the
-  `<msix>` line out of the manifest.
-- **Files** are in the package's local folder, as its own folder is read-only.
-  Text is sealed for the Windows account (`kept.rs`): Store policy 10.5.4 asks
-  for encryption. Copies from password managers are left out at first.
-- **Starting with Windows** is the manifest's `startupTask`, not a Run entry.
-- **Registry values are written by Windows' reg.exe** (`controls/registry.rs`).
-  What a packaged app writes itself goes to a private registry that Windows
-  never reads. A process from outside the package doesn't have that, but our own
-  exe always belongs to the package, however it is started.
-- **Quick Controls switch directly, as in the normal copy.** The owner decided
-  so, knowing that policy 10.2.8 asks for official ways and that night light,
-  nearby sharing, energy saver, airplane mode and mono audio have none. If
-  Microsoft objects, let that tile open its page in Windows' Settings.
-- **It is told before it is removed or updated**: `WM_ENDSESSION` with
-  `ENDSESSION_CLOSEAPP`. Then it quits and gives Windows' taskbar back
-  (`is_being_closed`). The watchdog can't: Windows ends it too. After an update
-  Windows opens the app again (`come_back_after_updates`).
-
-It has its own target folder, so it can't end up in a release. Run the tests in
-both variants. When `PRIVACY.md` stops being true, change it: the Store links to
-it.
+Not used in this copy: `--features store` (`src/store.rs`) is kept compiling and
+tested, while `scripts\store.ps1` and Store publishing are unused.
 
 ## Decisions already made
 
@@ -293,43 +236,24 @@ it.
   `docs\footprint.md`.
 - **All data next to the exe**, in `data\`, with limits on its size. Private
   clipboard text is sealed with DPAPI.
-- **Nothing goes online unasked** except the look for updates, which has a
-  switch. New services need a row in the README's "What goes online".
-- **No features that drive other apps' windows.** A tab with mute and end
-  buttons for calls was built and taken out again: it broke with every update
-  of the apps. Snap zones and a colour picker were declined too.
+- **Nothing goes online unasked.** New services need a row in the README's
+  "What goes online".
 - **The shelf never copies, moves or deletes files itself.** It keeps paths. What
   it is given is never taken as a move; dragged out, the target copies, or
   moves when the user has chosen that.
 - **Screen time** knows apps by name and minutes only: no titles, no addresses.
   Background time counts only apps that were in front in the kept days (most of
   what runs is no app), never Windows' own, and only while someone is there.
-- **Updates are never silent** and always signed.
 - **Files are never overwritten** by the converter, and originals only read.
   Office is used in its own hidden process with macros off; an Office the user
   works in is left alone.
 - **It has to work on every PC**: other drives, screens, scales, languages, no
   battery, no microphone, no Office. Missing things are greyed out or left out
   (`support.rs`).
-- Don't take code or layouts from other notch apps; several have licences that
-  forbid it.
-- **Also declined:** progress bars on dock icons (#13), an app drawer, our own
-  Start or Search, one switch to hide all Windows banners (#24), and anything
-  built on undocumented Windows parts that break with updates.
 - **New popups start off** (Wi-Fi, a Bluetooth device going away): sleep and
   wake would otherwise show them every time.
-- **Contributors' PRs are run locally and tried by the owner before merging.**
-  A Calculator tab (#77) and Tidy desktop (#52) stay open until users ask:
-  the tab row is full enough, and Windows and Search already cover sums.
-- **Declined in December 2026:** hover previews on the real desktop (Aero Peek,
-  #75), more dock shortcuts and a default tab (#105: they make it messy), a
-  Fences-style organiser (#106), Windows 10 (#111), and starting before
-  Windows' own startup list (#109: it needs administrator rights). Files in
-  `package\` that sign or pack never come from a pull request.
-- **Welcome as pull requests:** jump lists (discussion #101: the documented
-  `IApplicationDocumentLists` where it goes, the files read only on a
-  right-click, and no section at all when one can't be read) and previews
-  through Windows' own preview handlers, out of process (#117).
+- Upstream GitHub issues and PR policies are not used in this copy; feature
+  decisions belong to the owner.
 
 ## Style
 
@@ -347,8 +271,8 @@ it.
 `painter::shot` draws without a window. `shot::take` and `shot::clear` write
 raw BGRA pictures into the folder named in `NP_SHOTS`; `shot::tab` draws a whole
 tab, `shot::landscape` and `shot::app_icon` stand in for real pictures. This is
-the safest way to check a change, and the README's pictures are made like this.
-Never put real content of anybody's PC into pictures, tests or logs.
+the safest way to check a change. Never put real content of anybody's PC into
+pictures, tests or logs.
 
 Draw a changed tab at the usual width and at the narrowest one (`NP_WIDTH=520`,
 `layout::OPEN_WIDTH_MIN`), and with long values. A hanging island's contents are
@@ -385,7 +309,7 @@ When trying things in the running app on somebody's PC:
   the first zero (`first_string` in `taskmgr/sys.rs`).
 - `WM_CLOSE` to the app's windows is not "quit". `WM_APP_QUIT` is.
 - A running exe can be renamed but not deleted. Updating relies on that;
-  `pixelperch.old` is removed at the next start.
+  `turanium.old` is removed at the next start.
 - The text painter centres vertically in its rectangle. Give text only the
   height of the lines it needs.
 - Text on a composition surface must sit at whole pixels, or it shakes from one
@@ -414,20 +338,10 @@ is never logged or shown. Settings' page is `settings/calendars.rs`.
 
 ## Where it stands
 
-The owner's list of features is complete as of 1.1.3. They asked for no further
-suggestions: fix what is reported, and build something new only when asked.
-Since then, work follows GitHub issues: each fix is its own commit naming the
-issue, the issue is closed with "coming in the next update", and releases
-gather several days of fixes.
-
-Latest release: 1.2.10 (2026-12-15). Next, first of all: a reported crash when
-the dock goes from the top back to the bottom, then the Show desktop strip,
-which is small and hard to hit (both #108). The wiki is a git repository of its
-own (`PixelPerch.wiki.git`); when the README or a decision changes, so does it.
+Upstream release tracking, GitHub issues and wiki are not used in this copy.
 
 ## Not proven yet
 
-- An update of the Store's copy through the Store.
 - Two screens with different scales have only been tested as logic.
 - Converting while the user's own Office is open, and icons of administrator
   programs that identify themselves only by GUID.

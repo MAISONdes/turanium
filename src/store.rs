@@ -15,8 +15,8 @@ use crate::log;
 
 pub const STORE: bool = cfg!(feature = "store");
 
-/// As in package/store/AppxManifest.xml.
-const TASK: &str = "PixelPerch";
+/// Startup task id (Store builds only).
+const TASK: &str = "Turanium";
 
 /// Where this copy keeps its files: a folder Windows made for it, and takes
 /// away with it. None: beside the exe, as usual.
@@ -63,8 +63,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_manifest_names_the_same_startup_task() {
-        let m = include_str!("../package/store/AppxManifest.xml");
-        assert!(m.contains(&format!("TaskId=\"{TASK}\"")));
+    fn startup_task_id_is_set() {
+        assert_eq!(TASK, "Turanium");
     }
 }

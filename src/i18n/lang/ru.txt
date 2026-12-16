@@ -1,10 +1,10 @@
-# Flux translations: Русский (Russian) (ru)
+# Turanium translations: Русский (Russian) (ru)
 #
 # One entry per line: the English text, exactly as in keys.txt, then ONE TAB, then the translation.
 # Keep every {} : a number or a name goes there. You may move it within the sentence,
 # or write {0}, {1}... to put the values in another order.
 # Lines starting with # are comments. Text with no line here shows in English.
-# Don't translate Flux, Windows, or names of other products.
+# Don't translate Turanium, Windows, or names of other products.
 +{} background	+{} в фоне
 +{} more	еще +{}
 0 min	0 мин
@@ -328,12 +328,12 @@ On the island, 10 minutes before each one starts	На острове, за 10 м
 On the left, under “Settings for my calendars”, pick a calendar.	Слева в разделе «Настройки моих календарей» выберите календарь.
 One moment	Минутку
 Only icons on the buttons	Только значки на кнопках
-Only read: Flux never changes your calendar.	Только чтение: Flux никогда не изменяет ваш календарь.
+Only read: Turanium never changes your calendar.	Только чтение: Turanium никогда не изменяет ваш календарь.
 Only that screen's	Только этого экрана
 Open	Открыть
 Open Google Calendar's settings with the button below.	Откройте настройки Google Календаря кнопкой ниже.
 Open Outlook's shared calendar settings with the button below.	Откройте параметры общих календарей Outlook кнопкой ниже.
-Open Flux when you sign in	Открывать Flux при входе в систему
+Open Turanium when you sign in	Открывать Turanium при входе в систему
 Open Todoist's integration settings with the button below.	Откройте настройки интеграций Todoist кнопкой ниже.
 Open after hovering	Открывать после наведения
 Open config file	Открыть файл конфигурации
@@ -357,16 +357,16 @@ Photos	Фотографии
 Pick an area or a window, from any app	Выберите область или окно в любом приложении
 Pin to taskbar	Закрепить на панели задач
 Pinned items are always kept	Закрепленные элементы сохраняются всегда
-Flux Settings	Параметры Flux
-Flux Setup	Установка Flux
-Flux is removed	Flux удален
-Flux is running	Flux запущен
-Flux is still in use: {}	Flux все еще используется: {}
-Flux is still running and couldn't be closed: {}	Flux все еще работает, и его не удалось закрыть: {}
-Flux isn't in that folder any more	Flux больше нет в этой папке
-Flux needs Windows 11.	Для Flux нужна Windows 11.
-Flux's controls on the island, or Windows' quick settings	Элементы управления Flux на острове или быстрые параметры Windows
-Flux's own dock	Собственный док Flux
+Turanium Settings	Параметры Turanium
+Turanium Setup	Установка Turanium
+Turanium is removed	Turanium удален
+Turanium is running	Turanium запущен
+Turanium is still in use: {}	Turanium все еще используется: {}
+Turanium is still running and couldn't be closed: {}	Turanium все еще работает, и его не удалось закрыть: {}
+Turanium isn't in that folder any more	Turanium больше нет в этой папке
+Turanium needs Windows 11.	Для Turanium нужна Windows 11.
+Turanium's controls on the island, or Windows' quick settings	Элементы управления Turanium на острове или быстрые параметры Windows
+Turanium's own dock	Собственный док Turanium
 Popup time	Время показа окон
 Popups	Всплывающие окна
 Power and battery	Питание и батарея
@@ -375,7 +375,6 @@ Preview files with Space	Просмотр файлов клавишей Проб
 Printers and scanners	Принтеры и сканеры
 Privacy and security	Конфиденциальность и защита
 Project	Проецирование
-Project page	Страница проекта
 Push the pointer against the edge to bring the dock back	Подведите указатель к краю, чтобы вернуть док
 Quick	Быстрая
 Quick Controls	Быстрое управление
@@ -387,8 +386,8 @@ Recovery	Восстановление
 Reminder	Напоминание
 Remote Desktop	Удаленный рабочий стол
 Remove	Удалить
-Remove Flux	Удалить Flux
-Remove Flux from this PC?	Удалить Flux с этого компьютера?
+Remove Turanium	Удалить Turanium
+Remove Turanium from this PC?	Удалить Turanium с этого компьютера?
 Removing. Windows may ask for your permission…	Удаление. Windows может запросить разрешение…
 Rest the pointer on the island at the top of the screen to open it. It starts with Windows; that and everything else is in its Settings.	Наведите указатель на остров вверху экрана, чтобы открыть его. Он запускается вместе с Windows; это и все остальное настраивается в его параметрах.
 Restart	Перезапустить
@@ -498,7 +497,7 @@ This file can't be made into that format	Этот файл нельзя прео
 This file can't be read: {}	Не удается прочитать этот файл: {}
 This file couldn't be converted	Не удалось преобразовать этот файл
 This file isn't whole ({} names)	Файл поврежден (имен: {})
-This is Flux {}	Это Flux {}
+This is Turanium {}	Это Turanium {}
 This is the newest	Это последняя версия
 This needs Microsoft Office or LibreOffice	Для этого нужен Microsoft Office или LibreOffice
 Thunderstorm	Гроза
@@ -536,7 +535,7 @@ Update ready	Обновление готово
 Updated	Обновлено
 Updates	Обновления
 Updates come from the Microsoft Store	Обновления приходят из Microsoft Store
-Use Flux's taskbar	Использовать панель задач Flux
+Use Turanium's taskbar	Использовать панель задач Turanium
 VPN	VPN
 Version {}	Версия {}
 Violet	Фиалка
@@ -552,7 +551,7 @@ What the closed island shows	Что показывает закрытый ост
 What you copy, kept for later	Скопированное, сохраненное на потом
 Whatever you start shows up here	Здесь появится все, что вы запустите
 When nothing is playing	Когда ничего не играет
-Where Flux goes	Куда установить Flux
+Where Turanium goes	Куда установить Turanium
 Where things are kept, and the version	Где хранятся данные, и версия
 Which monitor shows the island	На каком мониторе показывать остров
 Which tabs the open island has, and their keys	Какие вкладки есть у открытого острова и их клавиши
@@ -564,7 +563,7 @@ Windows	Windows
 Windows Security	Безопасность Windows
 Windows Update	Центр обновления Windows
 Windows asks for your permission once	Windows запросит разрешение один раз
-Windows asks once; Flux then restarts	Windows спросит один раз, затем Flux перезапустится
+Windows asks once; Turanium then restarts	Windows спросит один раз, затем Turanium перезапустится
 Windows behind don't show through; music colours still do	Окна позади не просвечивают, а цвета музыки — да
 Windows can't read that picture	Windows не удается прочитать это изображение
 Windows couldn't join {}	Windows не удалось подключиться к {}
@@ -700,7 +699,6 @@ When several apps have music, the island shows this one	Если музыку в
 Which assistants the AI tab shows	Какие ассистенты показывает вкладка ИИ
 Pop up when Windows' banners are off	Показывать уведомления и без баннеров Windows
 Turn off an app's banners in Windows to see it only here	Отключите баннеры приложения в Windows, чтобы видеть уведомления только на острове
-Support Flux	Поддержать Flux
 Start on the dock	«Пуск» на доке
 Off: the Windows key still opens Start	Выкл.: клавиша Windows по-прежнему открывает «Пуск»
 Todo	Задачи
@@ -710,7 +708,6 @@ On the closed island, between the cover and the bars	На закрытом ос�
 Disconnected	Отключено
 When a network connects or disconnects	Когда сеть подключается или отключается
 Bluetooth devices disconnecting	Отключение устройств Bluetooth
-Flux is based on PixelPerch by Rover1218 (MIT licence).	Flux is based on PixelPerch by Rover1218 (MIT licence).
 Notifications need a package identity, which this build doesn't have.	Notifications need a package identity, which this build doesn't have.
 Add note: {}	Add note: {}
 Add task: {}	Add task: {}
