@@ -639,12 +639,21 @@ impl SearchPanel {
         !self.web_meant && self.found.get(self.selected).is_some_and(|f| matches!(f.target, Target::Web(_)))
     }
 
+    fn draw_selection(p: &mut Painter, r: RectF) {
+        let theme = p.theme;
+        p.round_rect(r, 9.0, faint(theme.text, 0x1C));
+        // The light theme needs a darker teal on its pale fill.
+        let accent = if theme.text.1 < 128 { Rgba(0, 96, 104, 255) } else { theme.accent };
+        let bar = RectF { x: r.x, y: r.y + (r.h - 16.0) / 2.0, w: 3.0, h: 16.0 };
+        p.round_rect(bar, 1.5, accent);
+    }
+
     fn draw_row(&self, p: &mut Painter, r: RectF, i: usize, hits: &mut Vec<HitRegion>) {
         let theme = p.theme.clone();
         let f = &self.found[i];
         let here = i == self.selected && !self.waits_for_word();
         if here {
-            p.round_rect(r, 9.0, faint(theme.text, 0x1C));
+            Self::draw_selection(p, r);
         }
         let x = self.draw_icon(p, r, f);
         hits.push(HitRegion { rect: r, action: Action::Search(SearchAction::Open(i)), drag: false });
@@ -699,7 +708,7 @@ impl SearchPanel {
         let f = &self.found[i];
         let here = i == self.selected && !self.waits_for_word();
         if here {
-            p.round_rect(r, 9.0, faint(theme.text, 0x1C));
+            Self::draw_selection(p, r);
         }
         let x = self.draw_icon(p, r, f);
         let forget = RectF { x: r.x + r.w - FORGET_W - 4.0, w: FORGET_W, ..r };

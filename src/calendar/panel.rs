@@ -251,10 +251,9 @@ impl CalendarPanel {
                 if *d == self.picked {
                     p.round_rect(mark, MARK / 2.0, Rgba(theme.text.0, theme.text.1, theme.text.2, 0x2E));
                 }
-                let dim = Rgba(theme.subtext.0, theme.subtext.1, theme.subtext.2, theme.subtext.3 / 2);
-                if ours { theme.text } else { dim }
+                if ours { theme.text } else { Rgba(theme.text.0, theme.text.1, theme.text.2, 0xCC) }
             };
-            let weight = if *d == today || *d == self.picked { 700 } else { 400 };
+            let weight = if !ours { 400 } else if *d == today || *d == self.picked { 700 } else { 600 };
             let mine = self.reminders.on(*d).iter().any(|r| !r.said).then_some(theme.accent);
             let dots: Vec<Rgba> = mine.into_iter().chain(feeds::colours_on(*d)).take(MOST_DOTS).collect();
             let dots: Vec<Rgba> = if *d == today { dots.iter().map(|_| on_accent(theme.accent)).collect() } else { dots };

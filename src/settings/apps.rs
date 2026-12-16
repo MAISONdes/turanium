@@ -128,6 +128,11 @@ pub fn looking() -> bool {
     LOOKING.load(Ordering::SeqCst)
 }
 
+/// A scan publishes one complete list, just before it clears LOOKING.
+pub(super) fn results_ready() -> bool {
+    APPS.lock().is_ok_and(|list| list.is_some())
+}
+
 /// The assistants on this PC not added yet; None while still looking.
 fn found(cfg: &Config) -> Option<Vec<AiApp>> {
     APPS.lock().ok()?.as_ref().map(|list| ai::found(list, &cfg.ai))
@@ -200,7 +205,7 @@ pub fn apps_after_adding(cfg: &Config, new: AiApp) -> Option<Vec<AiApp>> {
 // --- The music player to follow -----------------------------------------
 
 /// The players to pick from: those seen with music, and the chosen one.
-fn players(cfg: &Config) -> Vec<String> {
+pub(super) fn players(cfg: &Config) -> Vec<String> {
     let mut list = crate::music::session::players_seen();
     let chosen = &cfg.music.player;
     if !chosen.is_empty() && !list.iter().any(|p| p.eq_ignore_ascii_case(chosen)) {

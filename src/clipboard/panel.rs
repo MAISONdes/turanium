@@ -483,17 +483,20 @@ impl Panel for ClipPanel {
         }
         self.scroll = clamp_scroll(self.scroll, shown.len(), CARD_W, CARD_GAP, strip.w);
         let now = now_unix_ms();
+        let mut cards = Vec::new();
         p.push_clip(strip);
         for (i, it) in shown.iter().enumerate() {
             let x = strip.x + i as f32 * (CARD_W + CARD_GAP) - self.scroll;
             if x + CARD_W < strip.x || x > strip.x + strip.w {
                 continue;
             }
-            self.draw_card(p, RectF { x, w: CARD_W, ..strip }, it, now, hits);
+            self.draw_card(p, RectF { x, w: CARD_W, ..strip }, it, now, &mut cards);
         }
         p.pop_clip();
-        // Cards cut off at the edges must not take clicks outside the strip.
-        hits.retain(|h| !matches!(h.action, Action::Clip(_)) || h.rect.y < strip.y || overlaps(h.rect, strip));
+        hits.extend(cards.into_iter().filter_map(|mut hit| {
+            hit.rect = visible(hit.rect, strip)?;
+            Some(hit)
+        }));
     }
 
     fn on_action(&mut self, a: &Action, ctx: &mut Ctx) -> bool {
@@ -607,13 +610,44 @@ impl Drop for ClipPanel {
     }
 }
 
-fn overlaps(a: RectF, b: RectF) -> bool {
-    a.x < b.x + b.w && a.x + a.w > b.x
+fn visible(a: RectF, b: RectF) -> Option<RectF> {
+    let (x, y) = (a.x.max(b.x), a.y.max(b.y));
+    let w = (a.x + a.w).min(b.x + b.w) - x;
+    let h = (a.y + a.h).min(b.y + b.h) - y;
+    (w > 0.0 && h > 0.0).then_some(RectF { x, y, w, h })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn card_and_footer_hits_stop_at_both_strip_edges() {
+        let strip = RectF { x: 16.0, y: 30.0, w: 464.0, h: 160.0 };
+        let card = visible(RectF { x: 460.0, w: 150.0, ..strip }, strip).unwrap();
+        assert!(card.contains(479.5, 50.0) && !card.contains(480.0, 50.0));
+        let pin = RectF { x: 4.0, y: 170.0, w: 22.0, h: 24.0 };
+        let seen = visible(pin, strip).unwrap();
+        assert!(seen.contains(16.0, 180.0) && !seen.contains(15.5, 180.0));
+        assert!(!seen.contains(20.0, 190.0));
+        for x in [-6.0, 480.0, 500.0] {
+            assert_eq!(visible(RectF { x, ..pin }, strip), None);
+        }
+    }
+
+    #[test]
+    fn hits_above_or_below_the_strip_are_dropped_and_the_overlap_is_kept() {
+        let strip = RectF { x: 16.0, y: 30.0, w: 464.0, h: 160.0 };
+        let card = RectF { x: 100.0, y: 30.0, w: 150.0, h: 160.0 };
+        assert_eq!(visible(card, strip), Some(card));
+        // Touching the edge only is outside.
+        assert_eq!(visible(RectF { y: 190.0, h: 24.0, ..card }, strip), None);
+        assert_eq!(visible(RectF { y: 6.0, h: 24.0, ..card }, strip), None);
+        let low = visible(RectF { y: 180.0, h: 24.0, ..card }, strip).unwrap();
+        assert_eq!((low.y, low.h), (180.0, 10.0));
+        // A zero-sized hit is not a target.
+        assert_eq!(visible(RectF { w: 0.0, ..card }, strip), None);
+    }
 
     #[test]
     fn relative_times_read_naturally() {
