@@ -767,3 +767,31 @@ Ready to focus	Sẵn sàng tập trung
 Start break: {} min	Bắt đầu nghỉ: {} phút
 Start focus: {} min	Bắt đầu tập trung: {} phút
 {} min break started	Đã bắt đầu nghỉ {} phút
+Always on top: off	Luôn ở trên cùng: tắt
+Always on top: on	Luôn ở trên cùng: bật
+Bottom half	Nửa dưới
+Bottom left	Dưới trái
+Bottom right	Dưới phải
+Centre	Giữa
+Centre window	Căn giữa cửa sổ
+Ctrl+Alt+arrows	Ctrl+Alt+mũi tên
+Left half	Nửa trái
+Maximise	Phóng to
+Maximise / restore	Phóng to / khôi phục
+Move to next monitor	Chuyển sang màn hình tiếp theo
+Right half	Nửa phải
+Snap bottom	Gắn nửa dưới
+Snap bottom left	Gắn góc dưới trái
+Snap bottom right	Gắn góc dưới phải
+Snap left	Gắn nửa trái
+Snap right	Gắn nửa phải
+Snap top	Gắn nửa trên
+Snap top left	Gắn góc trên trái
+Snap top right	Gắn góc trên phải
+Snap, maximise and centre the active window	Gắn, phóng to và căn giữa cửa sổ đang mở
+Top half	Nửa trên
+Top left	Trên trái
+Top right	Trên phải
+Win+Alt+arrows	Win+Alt+mũi tên
+Window	Cửa sổ
+Window keys	Phím cửa sổ

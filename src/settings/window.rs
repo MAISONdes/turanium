@@ -1503,18 +1503,28 @@ mod tests {
             Profile {
                 name: "Kodlama".into(),
                 items: vec![
-                    ProfileItem { target: r"shell:AppsFolder\Microsoft.WindowsTerminal_8wekyb3d8bbwe!App".into(), label: "Terminal".into() },
-                    ProfileItem { target: "https://github.com".into(), label: String::new() },
-                    ProfileItem { target: r"D:\Demo\Projects".into(), label: String::new() },
+                    ProfileItem { target: r"shell:AppsFolder\Microsoft.WindowsTerminal_8wekyb3d8bbwe!App".into(), label: "Terminal".into(), layout: Some("left-half".into()) },
+                    ProfileItem { target: "https://github.com".into(), label: String::new(), layout: None },
+                    ProfileItem { target: r"D:\Demo\Projects".into(), label: String::new(), layout: Some("right-half".into()) },
                 ],
             },
             Profile {
                 name: "Toplantı".into(),
-                items: vec![ProfileItem { target: "https://meet.example.com".into(), label: String::new() }],
+                items: vec![ProfileItem { target: "https://meet.example.com".into(), label: String::new(), layout: None }],
             },
         ];
         v.profile_said = Some("The clipboard has no path or link.");
         drawn("settings-profiles", &v);
+    }
+
+    #[test]
+    #[ignore = "a picture"]
+    fn picture_settings_tabs_end() {
+        let mut v = view("Tabs", Pointer::default());
+        // The key rows (Search, Screenshots, Window keys) sit below the tab switches.
+        v.scroll = 560.0;
+        v.clamp_scroll();
+        drawn("settings-tabs-keys", &v);
     }
 
     #[test]

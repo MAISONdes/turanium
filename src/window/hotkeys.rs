@@ -6,8 +6,8 @@ use std::fmt;
 use serde::{Deserialize, Deserializer};
 use windows::Win32::Foundation::HWND;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    HOT_KEY_MODIFIERS, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, MOD_SHIFT, MOD_WIN, RegisterHotKey, UnregisterHotKey, VK_F1, VK_INSERT, VK_OEM_3, VK_SNAPSHOT,
-    VK_SPACE,
+    HOT_KEY_MODIFIERS, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, MOD_SHIFT, MOD_WIN, RegisterHotKey, UnregisterHotKey,
+    VK_DOWN, VK_F1, VK_INSERT, VK_LEFT, VK_OEM_3, VK_RIGHT, VK_SNAPSHOT, VK_SPACE, VK_UP,
 };
 
 /// What a key does; its number with Windows.
@@ -15,13 +15,28 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 pub enum Job {
     Search = 1,
     Screenshot = 2,
+    WinLeft = 3,
+    WinRight = 4,
+    WinMaximize = 5,
+    WinCenter = 6,
 }
 
-pub const JOBS: [Job; 2] = [Job::Search, Job::Screenshot];
+pub const JOBS: [Job; 6] = [
+    Job::Search,
+    Job::Screenshot,
+    Job::WinLeft,
+    Job::WinRight,
+    Job::WinMaximize,
+    Job::WinCenter,
+];
 
 impl Job {
     pub fn from_id(id: usize) -> Option<Job> {
         JOBS.into_iter().find(|j| *j as usize == id)
+    }
+
+    pub fn is_window(self) -> bool {
+        matches!(self, Job::WinLeft | Job::WinRight | Job::WinMaximize | Job::WinCenter)
     }
 }
 
@@ -37,6 +52,10 @@ fn key_code(name: &str) -> Option<u16> {
         "printscreen" => return Some(VK_SNAPSHOT.0),
         "insert" => return Some(VK_INSERT.0),
         "`" => return Some(VK_OEM_3.0),
+        "left" => return Some(VK_LEFT.0),
+        "right" => return Some(VK_RIGHT.0),
+        "up" => return Some(VK_UP.0),
+        "down" => return Some(VK_DOWN.0),
         _ => {}
     }
     if let Some(n) = name.strip_prefix('f').and_then(|n| n.parse::<u16>().ok()) {
@@ -52,6 +71,10 @@ fn key_name(vk: u16) -> String {
         k if k == VK_SNAPSHOT.0 => "Print Screen".into(),
         k if k == VK_INSERT.0 => "Insert".into(),
         k if k == VK_OEM_3.0 => "`".into(),
+        k if k == VK_LEFT.0 => "Left".into(),
+        k if k == VK_RIGHT.0 => "Right".into(),
+        k if k == VK_UP.0 => "Up".into(),
+        k if k == VK_DOWN.0 => "Down".into(),
         k if (VK_F1.0..VK_F1.0 + 24).contains(&k) => format!("F{}", k - VK_F1.0 + 1),
         k => char::from(k as u8).to_string(),
     }
@@ -183,5 +206,45 @@ mod tests {
             assert_eq!(Job::from_id(j as usize), Some(j));
         }
         assert_eq!(Job::from_id(0), None);
+    }
+
+    #[test]
+    fn every_job_has_its_own_id_and_slot_and_only_four_are_window_jobs() {
+        let mut ids: Vec<usize> = JOBS.iter().map(|j| *j as usize).collect();
+        ids.sort_unstable();
+        assert_eq!(ids, (1..=JOBS.len()).collect::<Vec<_>>());
+        for job in JOBS {
+            assert_eq!(Job::from_id(job as usize), Some(job));
+        }
+        assert_eq!(JOBS.iter().filter(|j| j.is_window()).count(), 4);
+        assert!(!Job::Search.is_window() && !Job::Screenshot.is_window());
+    }
+
+    #[test]
+    fn window_keys_give_four_distinct_hotkeys_or_none_when_off() {
+        use crate::config::WindowKeys;
+        for keys in [WindowKeys::CtrlAlt, WindowKeys::WinAlt] {
+            let all = ["left", "right", "up", "down"].map(|d| keys.hotkey(d));
+            for (i, a) in all.iter().enumerate() {
+                assert_ne!(*a, Hotkey::default(), "{keys:?} {i}");
+                for b in &all[i + 1..] {
+                    assert_ne!(a, b);
+                }
+            }
+        }
+        assert_eq!(WindowKeys::Off.hotkey("left"), Hotkey::default());
+        // Never collide with the Search and screenshot defaults.
+        let search = Hotkey::parse("alt+space").unwrap();
+        assert_ne!(WindowKeys::CtrlAlt.hotkey("up"), search);
+    }
+
+    #[test]
+    fn arrow_keys_parse_with_modifiers_and_refuse_bare_arrows() {
+        assert_eq!(Hotkey::parse("ctrl+alt+left").unwrap().to_string(), "Ctrl+Alt+Left");
+        assert_eq!(Hotkey::parse("ctrl+alt+right").unwrap().to_string(), "Ctrl+Alt+Right");
+        assert_eq!(Hotkey::parse("win+alt+up").unwrap().to_string(), "Alt+Win+Up");
+        assert_eq!(Hotkey::parse("ctrl+alt+down").unwrap().to_string(), "Ctrl+Alt+Down");
+        assert_eq!(Hotkey::parse("left"), None);
+        assert_eq!(Hotkey::parse("shift+up"), None);
     }
 }

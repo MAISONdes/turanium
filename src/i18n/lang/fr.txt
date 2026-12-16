@@ -767,3 +767,31 @@ Ready to focus	Prêt à vous concentrer
 Start break: {} min	Démarrer une pause : {} min
 Start focus: {} min	Démarrer le focus : {} min
 {} min break started	Pause de {} min démarrée
+Always on top: off	Toujours au premier plan : désactiver
+Always on top: on	Toujours au premier plan : activer
+Bottom half	Moitié inférieure
+Bottom left	En bas à gauche
+Bottom right	En bas à droite
+Centre	Centrer
+Centre window	Centrer la fenêtre
+Ctrl+Alt+arrows	Ctrl+Alt+flèches
+Left half	Moitié gauche
+Maximise	Agrandir
+Maximise / restore	Agrandir / restaurer
+Move to next monitor	Déplacer vers l'écran suivant
+Right half	Moitié droite
+Snap bottom	Ancrer en bas
+Snap bottom left	Ancrer en bas à gauche
+Snap bottom right	Ancrer en bas à droite
+Snap left	Ancrer à gauche
+Snap right	Ancrer à droite
+Snap top	Ancrer en haut
+Snap top left	Ancrer en haut à gauche
+Snap top right	Ancrer en haut à droite
+Snap, maximise and centre the active window	Ancrer, agrandir et centrer la fenêtre active
+Top half	Moitié supérieure
+Top left	En haut à gauche
+Top right	En haut à droite
+Win+Alt+arrows	Win+Alt+flèches
+Window	Fenêtre
+Window keys	Touches de fenêtre

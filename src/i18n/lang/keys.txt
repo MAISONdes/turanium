@@ -27,6 +27,8 @@ Allow it in Windows Settings › Privacy & security › Notifications
 Already in this profile.
 Alt+Space
 Always
+Always on top: off
+Always on top: on
 Animation speed
 Anime
 App
@@ -51,6 +53,9 @@ Bluetooth devices
 Bluetooth devices disconnecting
 Bluetooth is off
 Bottom
+Bottom half
+Bottom left
+Bottom right
 Break
 Break finished
 Break time
@@ -67,6 +72,8 @@ Can't be read
 Cancel
 Caps Lock
 Cast
+Centre
+Centre window
 Change
 Changing…
 Check for updates
@@ -122,6 +129,7 @@ Couldn't save the picture
 Couldn't save the picture: {}
 Counts an app's new notifications on its icon
 Create profile: {}
+Ctrl+Alt+arrows
 Ctrl+Print Screen
 Ctrl+Shift+Enter as administrator
 Ctrl+Shift+S
@@ -268,6 +276,7 @@ Language and region
 Last: {}
 Last: {} · {}
 Left
+Left half
 Length
 LibreOffice couldn't convert that file
 LibreOffice isn't there any more
@@ -290,6 +299,8 @@ Magnifier
 Main screen
 Make it…
 Make them… (one PDF for all)
+Maximise
+Maximise / restore
 Maximised and snapped windows stop below it
 Measuring…
 Memory
@@ -315,6 +326,7 @@ More files
 Mostly clear
 Mouse
 Move
+Move to next monitor
 Multitasking
 Music
 Mute
@@ -468,6 +480,7 @@ Removing. Windows may ask for your permission…
 Rest the pointer on the island at the top of the screen to open it. It starts with Windows; that and everything else is in its Settings.
 Restart
 Right
+Right half
 Rose
 Same as Windows
 Save snippet: {}
@@ -512,6 +525,15 @@ Shrink to a thin line so it never covers tabs
 Side
 Sign-in options
 Size
+Snap bottom
+Snap bottom left
+Snap bottom right
+Snap left
+Snap right
+Snap top
+Snap top left
+Snap top right
+Snap, maximise and centre the active window
 Snippets
 Snow
 Solid when closed
@@ -615,6 +637,9 @@ Todo
 Tomorrow
 Tools
 Top
+Top half
+Top left
+Top right
 Touchpad
 Town or city
 Troubleshoot
@@ -679,6 +704,9 @@ Wi-Fi is off
 Wi-Fi or cable; a click shows how fast it is
 Wider while music plays, with the title and artist beside the cover
 Widgets
+Win+Alt+arrows
+Window
+Window keys
 Windows
 Windows Security
 Windows Update

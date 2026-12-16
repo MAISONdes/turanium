@@ -1,13 +1,15 @@
 //! Typed quick commands in Search: volume, brightness, Windows theme, focus
-//! and break timers, notes and tasks. Keywords are matched in both English and
-//! Turkish with Turkish character folding.
+//! and break timers, window arrangement, notes and tasks. Keywords are matched
+//! in both English and Turkish with Turkish character folding.
 
 use super::{Found, Target, fold};
+use crate::config::WindowKeys;
 use crate::controls::audio::Audio;
 use crate::controls::display::Display;
 pub use crate::controls::theme::{light_from_dword, read_light_theme, set_light_theme};
 use crate::i18n::{tr, trf};
 use crate::widgets::timer::{MAX_MINUTES, MIN_MINUTES, TimerKind};
+use crate::window::arrange;
 
 /// An executable Search command.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -19,6 +21,7 @@ pub enum Command {
     BrightnessInfo,
     SetTheme { light: bool },
     StartTimer { kind: TimerKind, minutes: u32 },
+    Window(arrange::Action),
     AddNote(String),
     AddTodo(String),
 }
@@ -42,8 +45,18 @@ pub enum CommandQuery {
     Theme(ThemeReq),
     StartFocus(Option<u32>),
     StartBreak(Option<u32>),
+    Window(arrange::Action),
     AddNote(String),
     AddTodo(String),
+}
+
+/// Target window snapshot captured before Search opened.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WindowState {
+    pub hwnd: isize,
+    pub topmost: bool,
+    pub multi_monitor: bool,
+    pub keys: WindowKeys,
 }
 
 /// Audio device status read on a background thread.
@@ -66,6 +79,8 @@ pub struct CommandState {
     /// Default `(focus, break)` minutes when the Widgets tab is enabled; `None`
     /// hides focus/break commands in Search.
     pub timer: Option<(u32, u32)>,
+    /// Eligible foreground window before Search opened; `None` hides window commands.
+    pub window: Option<WindowState>,
 }
 
 const AUDIO_WORDS: &[&str] = &["ses", "sound", "volume", "audio", "hoparlör", "kulaklık"];
@@ -76,6 +91,27 @@ const LIGHT_WORDS: &[&str] = &["aydınlık", "aydınlık mod", "açık tema", "l
 const THEME_WORDS: &[&str] = &["tema", "theme"];
 const FOCUS_WORDS: &[&str] = &["odak", "pomodoro", "focus"];
 const BREAK_WORDS: &[&str] = &["mola", "break"];
+const WINDOW_ALL_WORDS: &[&str] = &["pencere", "window"];
+
+struct WindowCmdSpec {
+    action: arrange::Action,
+    words: &'static [&'static str],
+}
+
+const WINDOW_CMDS: &[WindowCmdSpec] = &[
+    WindowCmdSpec { action: arrange::Action::LeftHalf, words: &["sol yarı", "left half"] },
+    WindowCmdSpec { action: arrange::Action::RightHalf, words: &["sağ yarı", "right half"] },
+    WindowCmdSpec { action: arrange::Action::TopHalf, words: &["üst yarı", "top half"] },
+    WindowCmdSpec { action: arrange::Action::BottomHalf, words: &["alt yarı", "bottom half"] },
+    WindowCmdSpec { action: arrange::Action::TopLeft, words: &["sol üst", "üst sol", "top left"] },
+    WindowCmdSpec { action: arrange::Action::TopRight, words: &["sağ üst", "üst sağ", "top right"] },
+    WindowCmdSpec { action: arrange::Action::BottomLeft, words: &["sol alt", "alt sol", "bottom left"] },
+    WindowCmdSpec { action: arrange::Action::BottomRight, words: &["sağ alt", "alt sağ", "bottom right"] },
+    WindowCmdSpec { action: arrange::Action::Maximize, words: &["büyüt", "maximize", "maximise"] },
+    WindowCmdSpec { action: arrange::Action::Center, words: &["ortala", "center", "centre"] },
+    WindowCmdSpec { action: arrange::Action::NextMonitor, words: &["diğer monitör", "monitör", "next monitor", "monitor"] },
+    WindowCmdSpec { action: arrange::Action::ToggleTopmost, words: &["her zaman üstte", "üstte tut", "always on top", "sabitle", "pin"] },
+];
 
 /// Parses a duration token into `1..=180` (clamping `<= 0` to 1 and large
 /// numbers to 180).
@@ -195,6 +231,12 @@ pub fn parse(q: &str) -> Vec<CommandQuery> {
             if hit(BREAK_WORDS) {
                 out.push(CommandQuery::StartBreak(None));
             }
+            let all_win = hit(WINDOW_ALL_WORDS);
+            for spec in WINDOW_CMDS {
+                if all_win || hit(spec.words) {
+                    out.push(CommandQuery::Window(spec.action));
+                }
+            }
         }
     }
     out
@@ -218,6 +260,41 @@ pub fn theme_target(req: ThemeReq, light_now: bool) -> Option<bool> {
         ThemeReq::Dark => light_now.then_some(false),
         ThemeReq::Light => (!light_now).then_some(true),
         ThemeReq::Toggle => Some(!light_now),
+    }
+}
+
+fn window_action_name(action: arrange::Action, topmost: bool) -> &'static str {
+    match action {
+        arrange::Action::LeftHalf => tr("Snap left"),
+        arrange::Action::RightHalf => tr("Snap right"),
+        arrange::Action::TopHalf => tr("Snap top"),
+        arrange::Action::BottomHalf => tr("Snap bottom"),
+        arrange::Action::TopLeft => tr("Snap top left"),
+        arrange::Action::TopRight => tr("Snap top right"),
+        arrange::Action::BottomLeft => tr("Snap bottom left"),
+        arrange::Action::BottomRight => tr("Snap bottom right"),
+        arrange::Action::Maximize => tr("Maximise / restore"),
+        arrange::Action::Center => tr("Centre window"),
+        arrange::Action::NextMonitor => tr("Move to next monitor"),
+        arrange::Action::ToggleTopmost if topmost => tr("Always on top: off"),
+        arrange::Action::ToggleTopmost => tr("Always on top: on"),
+    }
+}
+
+fn window_action_arrow(action: arrange::Action) -> Option<&'static str> {
+    match action {
+        arrange::Action::LeftHalf => Some("←"),
+        arrange::Action::RightHalf => Some("→"),
+        arrange::Action::Maximize => Some("↑"),
+        arrange::Action::Center => Some("↓"),
+        _ => None,
+    }
+}
+
+fn window_action_detail(action: arrange::Action, keys: WindowKeys) -> String {
+    match window_action_arrow(action).and_then(|arrow| keys.hint(arrow)) {
+        Some(shortcut) => format!("{} · {shortcut}", tr("Window")),
+        None => tr("Window").into(),
     }
 }
 
@@ -296,6 +373,17 @@ pub fn rows(q: &str, state: &CommandState) -> Vec<Found> {
                     name: trf("Start break: {} min", &[&m]),
                     detail: tr("Timer").into(),
                     target: Target::Command(Command::StartTimer { kind: TimerKind::Break, minutes: m }),
+                });
+            }
+            CommandQuery::Window(action) => {
+                let Some(win) = state.window else { continue };
+                if action == arrange::Action::NextMonitor && !win.multi_monitor {
+                    continue;
+                }
+                out.push(Found {
+                    name: window_action_name(action, win.topmost).into(),
+                    detail: window_action_detail(action, win.keys),
+                    target: Target::Command(Command::Window(action)),
                 });
             }
             CommandQuery::AddNote(text) => {
@@ -572,5 +660,74 @@ mod tests {
         assert!(rows("karanlık", &dark_now).is_empty(), "already dark: nothing to offer");
         let r = rows("tema", &dark_now);
         assert_eq!(r[0].target, Target::Command(Command::SetTheme { light: true }));
+    }
+
+    #[test]
+    fn window_commands_match_turkish_and_english_from_three_letters() {
+        use arrange::Action::*;
+
+        assert_eq!(parse("sol"), vec![Window(LeftHalf), Window(TopLeft), Window(BottomLeft)]);
+        assert_eq!(parse("sağ ya"), vec![Window(RightHalf)]);
+        assert_eq!(parse("SAĞ YARI"), vec![Window(RightHalf)]);
+        assert_eq!(parse("SOL YARİ"), vec![Window(LeftHalf)]);
+        assert_eq!(parse("DİĞER MONİTÖR"), vec![Window(NextMonitor)]);
+        assert_eq!(parse("left half"), vec![Window(LeftHalf)]);
+        assert_eq!(parse("right half"), vec![Window(RightHalf)]);
+        assert_eq!(parse("top half"), vec![Window(TopHalf)]);
+        assert_eq!(parse("bottom half"), vec![Window(BottomHalf)]);
+        assert_eq!(parse("sol üst"), vec![Window(TopLeft)]);
+        assert_eq!(parse("top right"), vec![Window(TopRight)]);
+        assert_eq!(parse("sol alt"), vec![Window(BottomLeft)]);
+        assert_eq!(parse("bottom right"), vec![Window(BottomRight)]);
+        assert_eq!(parse("büyüt"), vec![Window(Maximize)]);
+        assert_eq!(parse("maximize"), vec![Window(Maximize)]);
+        assert_eq!(parse("ortala"), vec![Window(Center)]);
+        assert_eq!(parse("center"), vec![Window(Center)]);
+        assert_eq!(parse("her zaman üstte"), vec![Window(ToggleTopmost)]);
+        assert_eq!(parse("always on top"), vec![Window(ToggleTopmost)]);
+
+        assert_eq!(parse("pencere").len(), arrange::Action::ALL.len());
+        assert_eq!(parse("window").len(), arrange::Action::ALL.len());
+
+        // Two-letter prefixes never trigger window commands.
+        for short in ["so", "sa", "pe", "wi", "to", "le", "bo", "or", "bu"] {
+            assert!(parse(short).is_empty(), "{short:?}");
+        }
+    }
+
+    #[test]
+    fn window_rows_depend_on_valid_target_monitor_count_topmost_and_key_setting() {
+        use arrange::Action::*;
+
+        // Without a valid target window, no window rows are offered.
+        assert!(rows("pencere", &CommandState::default()).is_empty());
+
+        let single_not_top = CommandState {
+            window: Some(WindowState { hwnd: 1, topmost: false, multi_monitor: false, keys: WindowKeys::CtrlAlt }),
+            ..CommandState::default()
+        };
+        let all = rows("window", &single_not_top);
+        assert_eq!(all.len(), arrange::Action::ALL.len() - 1, "NextMonitor hidden on one screen");
+        assert!(all.iter().all(|f| f.target != Target::Command(Command::Window(NextMonitor))));
+        assert_eq!(all[0].detail, "Window · Ctrl+Alt+←");
+        let pin = all.iter().find(|f| f.target == Target::Command(Command::Window(ToggleTopmost))).unwrap();
+        assert_eq!(pin.name, "Always on top: on");
+        assert_eq!(pin.detail, "Window");
+
+        let multi_top_off = CommandState {
+            window: Some(WindowState { hwnd: 1, topmost: true, multi_monitor: true, keys: WindowKeys::Off }),
+            ..CommandState::default()
+        };
+        let all = rows("pencere", &multi_top_off);
+        assert_eq!(all.len(), arrange::Action::ALL.len());
+        assert_eq!(all[0].detail, "Window", "shortcut hidden when window keys are off");
+        let pin = all.iter().find(|f| f.target == Target::Command(Command::Window(ToggleTopmost))).unwrap();
+        assert_eq!(pin.name, "Always on top: off");
+
+        let win_alt = CommandState {
+            window: Some(WindowState { hwnd: 1, topmost: false, multi_monitor: true, keys: WindowKeys::WinAlt }),
+            ..CommandState::default()
+        };
+        assert_eq!(rows("ortala", &win_alt)[0].detail, "Window · Win+Alt+↓");
     }
 }

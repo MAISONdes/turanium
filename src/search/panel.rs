@@ -478,6 +478,13 @@ impl SearchPanel {
             ctx.tx.send(AppEvent::CloseIsland);
             return;
         }
+        if let Command::Window(action) = cmd {
+            if let Some(win) = self.cmd_state.window {
+                self.field.release();
+                ctx.tx.send(AppEvent::CloseAndArrange { hwnd: win.hwnd, action });
+            }
+            return;
+        }
         let tx = ctx.tx.clone();
         net::spawn("search-cmd", move || match cmd.clone() {
             Command::SetVolume(n) => {
@@ -492,7 +499,7 @@ impl SearchPanel {
                 let brightness = commands::set_brightness(n);
                 tx.send(AppEvent::Search(News::CommandDone { cmd, ok: brightness.is_some(), volume: None, brightness, light_theme: None }));
             }
-            Command::BrightnessInfo | Command::StartTimer { .. } => {}
+            Command::BrightnessInfo | Command::StartTimer { .. } | Command::Window(_) => {}
             Command::SetTheme { light } => {
                 let ok = match commands::set_light_theme(light) {
                     Ok(()) => true,
@@ -584,8 +591,10 @@ impl SearchPanel {
                 self.field.let_go();
                 ctx.tx.send(AppEvent::CloseIsland);
                 net::spawn("search-profile", move || {
-                    let (opened, total) = profiles::launch(&profile);
-                    tx.send(AppEvent::Search(News::ProfileLaunched { name: profile.name, opened, total }));
+                    let name = profile.name.clone();
+                    profiles::launch_and_snap(&profile, |opened, total| {
+                        tx.send(AppEvent::Search(News::ProfileLaunched { name, opened, total }));
+                    });
                 });
             }
             ProfileAction::Create(name) => {
@@ -753,6 +762,13 @@ impl Panel for SearchPanel {
                 crate::widgets::timer::clamp_minutes(ctx.cfg.widgets.focus_minutes),
                 crate::widgets::timer::clamp_minutes(ctx.cfg.widgets.break_minutes),
             )
+        });
+        let target = crate::window::arrange::target();
+        self.cmd_state.window = crate::window::arrange::is_valid_target(target).then(|| commands::WindowState {
+            hwnd: target,
+            topmost: crate::window::arrange::is_topmost(target),
+            multi_monitor: crate::window::arrange::monitor_count() > 1,
+            keys: ctx.cfg.windows.keys,
         });
         self.refresh();
     }
@@ -1267,13 +1283,13 @@ mod tests {
                 profiles::Profile {
                     name: "Kodlama".into(),
                     items: vec![
-                        profiles::ProfileItem { target: "https://github.com".into(), label: String::new() },
-                        profiles::ProfileItem { target: r"D:\Demo\Projects".into(), label: String::new() },
+                        profiles::ProfileItem { target: "https://github.com".into(), label: String::new(), layout: None },
+                        profiles::ProfileItem { target: r"D:\Demo\Projects".into(), label: String::new(), layout: Some("left-half".into()) },
                     ],
                 },
                 profiles::Profile {
                     name: "Toplantı".into(),
-                    items: vec![profiles::ProfileItem { target: "https://meet.example.com".into(), label: String::new() }],
+                    items: vec![profiles::ProfileItem { target: "https://meet.example.com".into(), label: String::new(), layout: None }],
                 },
             ],
             None,
@@ -1282,5 +1298,22 @@ mod tests {
         s.refresh();
         assert!(matches!(s.found[0].target, Target::Profile(_)));
         crate::ui::painter::shot::tab_as("search-profiles", PanelId::Search, |p, area, hits| s.draw(p, area, hits));
+    }
+
+    #[test]
+    #[ignore = "a picture"]
+    fn picture_search_windows() {
+        let state = CommandState {
+            window: Some(commands::WindowState {
+                hwnd: 1,
+                topmost: false,
+                multi_monitor: true,
+                keys: crate::config::WindowKeys::CtrlAlt,
+            }),
+            ..CommandState::default()
+        };
+        let mut s = typed_for_picture("pencere", None, state);
+        assert_eq!(s.found[0].target, Target::Command(Command::Window(crate::window::arrange::Action::LeftHalf)));
+        crate::ui::painter::shot::tab_as("search-windows", PanelId::Search, |p, area, hits| s.draw(p, area, hits));
     }
 }

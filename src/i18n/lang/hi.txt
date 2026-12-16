@@ -767,3 +767,31 @@ Ready to focus	फ़ोकस के लिए तैयार
 Start break: {} min	ब्रेक शुरू करें: {} मि.
 Start focus: {} min	फ़ोकस शुरू करें: {} मि.
 {} min break started	{} मिनट का ब्रेक शुरू हुआ
+Always on top: off	हमेशा ऊपर रखें: बंद करें
+Always on top: on	हमेशा ऊपर रखें: चालू करें
+Bottom half	निचला आधा
+Bottom left	नीचे बाएँ
+Bottom right	नीचे दाएँ
+Centre	केंद्र में
+Centre window	विंडो केंद्र में रखें
+Ctrl+Alt+arrows	Ctrl+Alt+तीर कुंजियाँ
+Left half	बायाँ आधा
+Maximise	बड़ा करें
+Maximise / restore	बड़ा करें / पहले जैसा
+Move to next monitor	अगले मॉनिटर पर ले जाएँ
+Right half	दायाँ आधा
+Snap bottom	नीचे स्नैप करें
+Snap bottom left	नीचे बाएँ स्नैप करें
+Snap bottom right	नीचे दाएँ स्नैप करें
+Snap left	बाएँ स्नैप करें
+Snap right	दाएँ स्नैप करें
+Snap top	ऊपर स्नैप करें
+Snap top left	ऊपर बाएँ स्नैप करें
+Snap top right	ऊपर दाएँ स्नैप करें
+Snap, maximise and centre the active window	सक्रिय विंडो को स्नैप, बड़ा और केंद्रित करें
+Top half	ऊपरी आधा
+Top left	ऊपर बाएँ
+Top right	ऊपर दाएँ
+Win+Alt+arrows	Win+Alt+तीर कुंजियाँ
+Window	विंडो
+Window keys	विंडो कुंजियाँ

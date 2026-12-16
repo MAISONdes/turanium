@@ -5,12 +5,13 @@ use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, Sender, channel};
 
-use windows::Win32::Foundation::ERROR_CANCELLED;
+use windows::Win32::Foundation::{CloseHandle, ERROR_CANCELLED, HANDLE, INVALID_HANDLE_VALUE};
 use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoTaskMemFree, CoUninitialize};
+use windows::Win32::System::Threading::GetProcessId;
 use windows::Win32::UI::Shell::{
-    BHID_EnumItems, IEnumShellItems, IShellItem, SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SHCreateItemFromParsingName,
-    SHELLEXECUTEINFOW, SHGetIDListFromObject, SHOpenFolderAndSelectItems, SIGDN, SIGDN_NORMALDISPLAY,
-    SIGDN_PARENTRELATIVEPARSING, ShellExecuteExW,
+    BHID_EnumItems, IEnumShellItems, IShellItem, SEE_MASK_FLAG_NO_UI, SEE_MASK_INVOKEIDLIST, SEE_MASK_NOASYNC,
+    SEE_MASK_NOCLOSEPROCESS, SHCreateItemFromParsingName, SHELLEXECUTEINFOW, SHGetIDListFromObject,
+    SHOpenFolderAndSelectItems, SIGDN, SIGDN_NORMALDISPLAY, SIGDN_PARENTRELATIVEPARSING, ShellExecuteExW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{ASFW_ANY, AllowSetForegroundWindow, SW_SHOWNORMAL};
 use windows::core::{HSTRING, PCWSTR, Result, w};
@@ -258,6 +259,83 @@ pub fn open_target(target: &str) -> bool {
             false
         }
     }
+}
+
+fn pid_from_handle(handle: HANDLE) -> Option<u32> {
+    if handle.0.is_null() || handle == INVALID_HANDLE_VALUE {
+        return None;
+    }
+    let pid = unsafe { GetProcessId(handle) };
+    unsafe {
+        let _ = CloseHandle(handle);
+    }
+    (pid != 0).then_some(pid)
+}
+
+fn shell_execute_open_pid(target: &str) -> (bool, Option<u32>) {
+    let file = HSTRING::from(target);
+    let mut sei = SHELLEXECUTEINFOW {
+        cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,
+        fMask: SEE_MASK_FLAG_NO_UI | SEE_MASK_NOASYNC | SEE_MASK_NOCLOSEPROCESS,
+        lpVerb: w!("open"),
+        lpFile: PCWSTR(file.as_ptr()),
+        nShow: SW_SHOWNORMAL.0,
+        ..Default::default()
+    };
+    match unsafe { ShellExecuteExW(&mut sei) } {
+        Ok(()) => (true, pid_from_handle(sei.hProcess)),
+        Err(e) => {
+            log::debug(&format!("opening target failed: {e}"));
+            (false, None)
+        }
+    }
+}
+
+fn invoke_item_with_pid(parsing: &str) -> (bool, Option<u32>) {
+    unsafe {
+        let item: Result<IShellItem> = SHCreateItemFromParsingName(&HSTRING::from(parsing), None);
+        let Ok(item) = item else { return (false, None) };
+        let Ok(pidl) = SHGetIDListFromObject(&item) else { return (false, None) };
+        let mut sei = SHELLEXECUTEINFOW {
+            cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,
+            fMask: SEE_MASK_INVOKEIDLIST | SEE_MASK_FLAG_NO_UI | SEE_MASK_NOASYNC | SEE_MASK_NOCLOSEPROCESS,
+            lpIDList: pidl.cast(),
+            nShow: SW_SHOWNORMAL.0,
+            ..Default::default()
+        };
+        let ok = ShellExecuteExW(&mut sei).is_ok();
+        CoTaskMemFree(Some(pidl as *const _));
+        let pid = if ok { pid_from_handle(sei.hProcess) } else { None };
+        if !ok {
+            log::debug("opening app item failed");
+        }
+        (ok, pid)
+    }
+}
+
+/// Opens a target with `SEE_MASK_NOCLOSEPROCESS` and returns `(opened, pid)`.
+/// Targets that hand off to an existing process (such as URLs) return `(true, None)`.
+pub fn open_target_with_pid(target: &str) -> (bool, Option<u32>) {
+    let target = target.trim();
+    if target.is_empty() || target.chars().any(char::is_control) {
+        return (false, None);
+    }
+    unsafe {
+        let _ = AllowSetForegroundWindow(ASFW_ANY);
+    }
+    if let Some(head) = target.get(..APPS_FOLDER_PREFIX.len())
+        && head.eq_ignore_ascii_case(APPS_FOLDER_PREFIX)
+    {
+        let id = &target[APPS_FOLDER_PREFIX.len()..];
+        if !valid_app_id(id) {
+            log::debug("invalid app id skipped");
+            return (false, None);
+        }
+        // Invoke via shell:AppsFolder (same path as open_target / launch_app) so shortcut
+        // arguments and working directories are kept; PID is returned when Windows gives one.
+        return invoke_item_with_pid(&format!("{APPS_FOLDER_PREFIX}{id}"));
+    }
+    shell_execute_open_pid(target)
 }
 
 /// Launches an app or `.exe`/`.lnk` file as administrator (`runas`).

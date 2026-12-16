@@ -41,12 +41,19 @@ under `legacy/flux-slint` and not built). What differs from upstream:
   off the UI thread and answer through `AppEvent::Search`.
 - **Focus/break timer & theme tile**: the Widgets timer (`src/widgets/timer.rs`,
   `panel.rs`) adds a focus/break cycle (`[widgets] focus_minutes` and
-  `break_minutes`, 1–180, with `Settings, Tabs` choices and bilingual Search
+  `break_minutes`, 1–180, with `Settings, Tabs` sliders and bilingual Search
   commands `odak`/`pomodoro`/`focus`/`mola`/`break` routed via
   `AppEvent::StartTimer`) where finishing focus starts a break automatically and
   finishing a break offers a button to start focus again; Quick Controls
   (`src/controls/theme.rs`, `service.rs`, `panel.rs`) adds a Dark mode switch
   tile beside Night light, sharing the Personalize registry helper with Search.
+- **Window management** (`src/window/arrange.rs`, `[windows] keys`): global
+  `Ctrl+Alt+arrows` (`Win+Alt+arrows` or `off`, in `Settings, Tabs`) snap left/right,
+  maximise/restore and centre the foreground window with DWM invisible-border
+  compensation and PerMonitorV2 physical coordinates respecting `rcWork`; Search
+  adds bilingual window commands targeting the pre-open foreground window
+  (`AppEvent::CloseAndArrange`), and workspace profiles accept per-item layouts
+  (`| <layout>`, `ProfileItem.layout`) applied off the UI thread after launch.
 - `core.autocrlf` is off in this repository, so files keep CRLF or LF as they
   came. Check `git diff --ignore-cr-at-eol` when a diff looks too big.
 

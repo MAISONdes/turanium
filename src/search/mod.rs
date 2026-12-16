@@ -61,7 +61,7 @@ pub enum Target {
     Link(String),
     /// The answer to a typed sum, to copy.
     Answer(String),
-    /// A typed quick command (volume, brightness, theme, focus timer, note, task).
+    /// A typed quick command (volume, brightness, theme, focus timer, window, note, task).
     Command(commands::Command),
     /// A text snippet to paste or save.
     Snippet(snippets::SnippetAction),
@@ -739,7 +739,7 @@ mod tests {
         let user_snips = vec![snippets::Snippet { key: ";imza".into(), text: "Saygılarımla,\nAli".into() }];
         let user_profs = vec![profiles::Profile {
             name: "Kodlama".into(),
-            items: vec![profiles::ProfileItem { target: "https://github.com".into(), label: String::new() }],
+            items: vec![profiles::ProfileItem { target: "https://github.com".into(), label: String::new(), layout: None }],
         }];
         let apps = [app("Terminal")];
 
@@ -763,5 +763,23 @@ mod tests {
         let r = rank_all(&apps, &[], r"profil kodlama + C:\x", None, &commands::CommandState::default(), &user_snips, &user_profs, now);
         assert_eq!(r.len(), 1);
         assert!(matches!(r[0].target, Target::Profile(profiles::ProfileAction::AddItem { .. })));
+    }
+
+    #[test]
+    fn window_commands_rank_after_apps_and_hide_without_a_target() {
+        let state = commands::CommandState {
+            window: Some(commands::WindowState {
+                hwnd: 1,
+                topmost: false,
+                multi_monitor: true,
+                keys: crate::config::WindowKeys::CtrlAlt,
+            }),
+            ..commands::CommandState::default()
+        };
+        let r = rank_with(&[app("Solitaire")], &[], "sol", None, &state);
+        assert_eq!(r[0].target, Target::App("id-Solitaire".into()));
+        // Settings pages that match ("sol" is in one's keywords) may sit between.
+        assert!(r.iter().any(|f| f.target == Target::Command(commands::Command::Window(crate::window::arrange::Action::LeftHalf))));
+        assert!(rank_with(&[app("Solitaire")], &[], "sol", None, &commands::CommandState::default()).iter().all(|f| !matches!(f.target, Target::Command(_))));
     }
 }

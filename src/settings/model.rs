@@ -19,6 +19,7 @@ fn panel_words(id: PanelId) -> &'static str {
 
 const SEARCH_KEYS: &[(&str, &str)] = &[("alt+space", k!("Alt+Space")), ("ctrl+space", k!("Ctrl+Space")), ("off", k!("Off"))];
 const SHOT_KEYS: &[(&str, &str)] = &[("ctrl+printscreen", k!("Ctrl+Print Screen")), ("ctrl+shift+s", k!("Ctrl+Shift+S")), ("off", k!("Off"))];
+const WINDOW_KEYS: &[(&str, &str)] = &[("ctrl+alt", k!("Ctrl+Alt+arrows")), ("win+alt", k!("Win+Alt+arrows")), ("off", k!("Off"))];
 
 /// Which of `options` is in use; none when config.toml has other keys.
 fn chosen_key(options: &'static [(&'static str, &'static str)], key: Hotkey) -> &'static str {
@@ -460,6 +461,16 @@ pub fn pages() -> Vec<Page> {
                             key: "key",
                             options: SHOT_KEYS,
                             get: |c| chosen_key(SHOT_KEYS, c.screenshots.key),
+                        },
+                    ),
+                    row(
+                        k!("Window keys"),
+                        k!("Snap, maximise and centre the active window"),
+                        Control::Choice {
+                            table: "windows",
+                            key: "keys",
+                            options: WINDOW_KEYS,
+                            get: |c| c.windows.keys.as_str(),
                         },
                     ),
                     row(k!("Copy screenshots"), k!("Ready to paste; each one is saved in your Screenshots folder too"), toggle("screenshots", "copy", |c| c.screenshots.copy)),

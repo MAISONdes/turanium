@@ -50,7 +50,7 @@ use crate::ui::touch::{self, Lift, TouchDrag};
 use crate::update::{self, Finished, Status};
 use crate::window::tray::{Tray, TrayCommand};
 use crate::window::hotkeys::{Hotkeys, JOBS, Job, Refused};
-use crate::window::{foreground, overlay};
+use crate::window::{arrange, foreground, overlay};
 
 const TIMER_COLLAPSE: usize = 1;
 const TIMER_POLL: usize = 2;
@@ -90,6 +90,9 @@ const AREA_AGAIN_MS: u32 = 400;
 /// Short wait after closing Search so focus returns to the previous app before Ctrl+V.
 const TIMER_PASTE: usize = 14;
 const PASTE_WAIT_MS: u32 = 100;
+/// Short wait after closing Search so focus returns before arranging a window.
+const TIMER_ARRANGE: usize = 15;
+const ARRANGE_WAIT_MS: u32 = 80;
 /// Room between a bar along the top and the island below it (DIP): more
 /// than a dock grows under the pointer.
 const BAR_CLEAR_DIP: f32 = 6.0;
@@ -197,6 +200,10 @@ pub struct App {
     caps_registered: bool,
     hotkeys: Hotkeys,
     refused: Refused,
+    /// Show the conflict popup when the user changed `[windows] keys` in Settings.
+    win_keys_warn: bool,
+    /// Pending window arrangement waiting for Search to close.
+    pending_arrange: Option<(isize, arrange::Action)>,
     preview: Option<Preview>,
     picker: Option<Picker>,
     /// The screenshot waiting for the island to close is of the whole screen.
@@ -485,6 +492,8 @@ impl App {
             caps_registered: false,
             hotkeys: Hotkeys::default(),
             refused: Refused::default(),
+            win_keys_warn: false,
+            pending_arrange: None,
             preview: None,
             picker: None,
             shot_whole: false,
@@ -587,15 +596,23 @@ impl App {
     fn update_hotkeys(&mut self) {
         let hwnd = self.hwnd();
         let mut refused = Vec::new();
+        let win_keys = self.cfg.current.windows.keys;
         for job in JOBS {
             let has = |id| self.panels.iter().any(|p| p.id() == id);
             let key = match job {
                 Job::Search if has(PanelId::Search) => self.cfg.current.search.key,
                 Job::Screenshot if has(PanelId::Tools) => self.cfg.current.screenshots.key,
+                Job::WinLeft => win_keys.hotkey("left"),
+                Job::WinRight => win_keys.hotkey("right"),
+                Job::WinMaximize => win_keys.hotkey("up"),
+                Job::WinCenter => win_keys.hotkey("down"),
                 _ => Default::default(),
             };
             if !self.hotkeys.set(hwnd, job, key) {
-                refused.push(key);
+                log::debug(&format!("hotkey {key} could not be registered for {job:?}"));
+                if !job.is_window() || self.win_keys_warn {
+                    refused.push(key);
+                }
             }
         }
         for key in self.refused.note(&refused) {
@@ -611,6 +628,27 @@ impl App {
                 }
             }
         }
+    }
+
+    /// Captures the foreground window before the island opens for Search window commands.
+    fn capture_prev_window(&self) {
+        let fg = arrange::foreground_window();
+        // Clear any stale handle when our own window (Settings, dock menu) is in front.
+        let target = if !arrange::is_own_window(fg) && arrange::is_valid_target(fg) { fg } else { 0 };
+        arrange::set_target(target);
+    }
+
+    fn arrange_foreground(&self, action: arrange::Action) {
+        let fg = arrange::foreground_window();
+        if fg == 0 {
+            return;
+        }
+        // Run off the UI thread so a hung target process cannot stall our message loop.
+        crate::net::spawn("window-arrange", move || {
+            if let Err(e) = arrange::apply(fg, action) {
+                log::debug(&format!("window {action:?} skipped: {e}"));
+            }
+        });
     }
 
     /// The search key: opens the Search tab ready to type, or closes it.
@@ -1105,12 +1143,15 @@ impl App {
         if self.paused || self.presence == Presence::Hidden || self.size == SizeClass::Expanded {
             return;
         }
+        self.capture_prev_window();
+        self.pending_arrange = None;
         self.tab_slide = TabSlide::default();
         // Reminders behind the one showing come once it is closed again.
         self.waiting.extend(self.popups.clear());
         unsafe {
             let _ = KillTimer(Some(self.hwnd()), TIMER_POPUP);
             let _ = KillTimer(Some(self.hwnd()), TIMER_PASTE);
+            let _ = KillTimer(Some(self.hwnd()), TIMER_ARRANGE);
         }
         overlay::set_click_through(self.hwnd(), false);
         let _ = self.visual.set_content_opacity(0.0);
@@ -1198,6 +1239,7 @@ impl App {
         if idx == self.active {
             return;
         }
+        self.capture_prev_window();
         self.with_active(|p, ctx| p.on_close(ctx));
         if !matches!(self.tab_drag, Some((_, _, true))) {
             self.tab_slide.start(self.active, idx, Self::now_ms());
@@ -1323,6 +1365,13 @@ impl App {
                     SetTimer(Some(self.hwnd()), TIMER_PASTE, PASTE_WAIT_MS, None);
                 }
             }
+            AppEvent::CloseAndArrange { hwnd, action } => {
+                self.collapse();
+                self.pending_arrange = Some((hwnd, action));
+                unsafe {
+                    SetTimer(Some(self.hwnd()), TIMER_ARRANGE, ARRANGE_WAIT_MS, None);
+                }
+            }
             AppEvent::Tool(n) => {
                 self.on_tool(&n);
                 self.route_to_panels(&AppEvent::Tool(n));
@@ -1414,9 +1463,13 @@ impl App {
             return;
         }
         self.config_text = text;
+        let old_win_keys = self.cfg.current.windows.keys;
         if let Err(e) = self.cfg.reload(&self.config_text) {
             self.on_event(AppEvent::ConfigError(e));
             return;
+        }
+        if self.cfg.current.windows.keys != old_win_keys {
+            self.win_keys_warn = self.cfg.current.windows.keys != config::WindowKeys::Off;
         }
         self.apply_config();
         self.apply_autostart();
@@ -1987,6 +2040,24 @@ impl App {
                 }
                 Some(LRESULT(0))
             }
+            WM_TIMER if wparam.0 == TIMER_ARRANGE => {
+                unsafe {
+                    let _ = KillTimer(Some(self.hwnd()), TIMER_ARRANGE);
+                }
+                if let Some((hwnd, action)) = self.pending_arrange.take()
+                    && self.size != SizeClass::Expanded
+                    && arrange::is_valid_target(hwnd)
+                {
+                    arrange::focus_window(hwnd);
+                    // Run off the UI thread so a hung target process cannot stall our message loop.
+                    crate::net::spawn("window-arrange", move || {
+                        if let Err(e) = arrange::apply(hwnd, action) {
+                            log::debug(&format!("window {action:?} failed: {e}"));
+                        }
+                    });
+                }
+                Some(LRESULT(0))
+            }
             WM_TIMER if wparam.0 == TIMER_PREVIEW => {
                 if let Some(p) = &mut self.preview {
                     p.on_timer();
@@ -1997,6 +2068,10 @@ impl App {
                 match Job::from_id(wparam.0) {
                     Some(Job::Search) if self.picker.is_none() => self.toggle_search(),
                     Some(Job::Screenshot) => self.take_shot(false),
+                    Some(Job::WinLeft) => self.arrange_foreground(arrange::Action::LeftHalf),
+                    Some(Job::WinRight) => self.arrange_foreground(arrange::Action::RightHalf),
+                    Some(Job::WinMaximize) => self.arrange_foreground(arrange::Action::Maximize),
+                    Some(Job::WinCenter) => self.arrange_foreground(arrange::Action::Center),
                     _ => {}
                 }
                 Some(LRESULT(0))

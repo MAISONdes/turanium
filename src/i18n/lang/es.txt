@@ -767,3 +767,31 @@ Ready to focus	Listo para enfocar
 Start break: {} min	Iniciar descanso: {} min
 Start focus: {} min	Iniciar enfoque: {} min
 {} min break started	Descanso de {} min iniciado
+Always on top: off	Siempre visible: desactivar
+Always on top: on	Siempre visible: activar
+Bottom half	Mitad inferior
+Bottom left	Abajo izquierda
+Bottom right	Abajo derecha
+Centre	Centrar
+Centre window	Centrar ventana
+Ctrl+Alt+arrows	Ctrl+Alt+flechas
+Left half	Mitad izquierda
+Maximise	Maximizar
+Maximise / restore	Maximizar / restaurar
+Move to next monitor	Mover al siguiente monitor
+Right half	Mitad derecha
+Snap bottom	Ajustar abajo
+Snap bottom left	Ajustar abajo izquierda
+Snap bottom right	Ajustar abajo derecha
+Snap left	Ajustar a la izquierda
+Snap right	Ajustar a la derecha
+Snap top	Ajustar arriba
+Snap top left	Ajustar arriba izquierda
+Snap top right	Ajustar arriba derecha
+Snap, maximise and centre the active window	Ajusta, maximiza y centra la ventana activa
+Top half	Mitad superior
+Top left	Arriba izquierda
+Top right	Arriba derecha
+Win+Alt+arrows	Win+Alt+flechas
+Window	Ventana
+Window keys	Teclas de ventana

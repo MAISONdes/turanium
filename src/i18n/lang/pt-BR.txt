@@ -767,3 +767,31 @@ Ready to focus	Pronto para focar
 Start break: {} min	Iniciar pausa: {} min
 Start focus: {} min	Iniciar foco: {} min
 {} min break started	Pausa de {} min iniciada
+Always on top: off	Sempre no topo: desativar
+Always on top: on	Sempre no topo: ativar
+Bottom half	Metade inferior
+Bottom left	Inferior esquerdo
+Bottom right	Inferior direito
+Centre	Centralizar
+Centre window	Centralizar janela
+Ctrl+Alt+arrows	Ctrl+Alt+setas
+Left half	Metade esquerda
+Maximise	Maximizar
+Maximise / restore	Maximizar / restaurar
+Move to next monitor	Mover para o próximo monitor
+Right half	Metade direita
+Snap bottom	Encaixar embaixo
+Snap bottom left	Encaixar no canto inferior esquerdo
+Snap bottom right	Encaixar no canto inferior direito
+Snap left	Encaixar à esquerda
+Snap right	Encaixar à direita
+Snap top	Encaixar no topo
+Snap top left	Encaixar no canto superior esquerdo
+Snap top right	Encaixar no canto superior direito
+Snap, maximise and centre the active window	Encaixe, maximize e centralize a janela ativa
+Top half	Metade superior
+Top left	Superior esquerdo
+Top right	Superior direito
+Win+Alt+arrows	Win+Alt+setas
+Window	Janela
+Window keys	Teclas de janela

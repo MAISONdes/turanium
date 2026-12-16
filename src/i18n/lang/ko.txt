@@ -767,3 +767,31 @@ Ready to focus	집중 준비 완료
 Start break: {} min	휴식 시작: {}분
 Start focus: {} min	집중 시작: {}분
 {} min break started	{}분 휴식이 시작되었습니다
+Always on top: off	항상 위에 표시: 끄기
+Always on top: on	항상 위에 표시: 켜기
+Bottom half	아래쪽 절반
+Bottom left	왼쪽 아래
+Bottom right	오른쪽 아래
+Centre	가운데
+Centre window	창 가운데 맞추기
+Ctrl+Alt+arrows	Ctrl+Alt+방향키
+Left half	왼쪽 절반
+Maximise	최대화
+Maximise / restore	최대화 / 이전 크기
+Move to next monitor	다음 모니터로 이동
+Right half	오른쪽 절반
+Snap bottom	아래쪽에 맞추기
+Snap bottom left	왼쪽 아래에 맞추기
+Snap bottom right	오른쪽 아래에 맞추기
+Snap left	왼쪽에 맞추기
+Snap right	오른쪽에 맞추기
+Snap top	위쪽에 맞추기
+Snap top left	왼쪽 위에 맞추기
+Snap top right	오른쪽 위에 맞추기
+Snap, maximise and centre the active window	활성 창 맞추기, 최대화 및 가운데 정렬
+Top half	위쪽 절반
+Top left	왼쪽 위
+Top right	오른쪽 위
+Win+Alt+arrows	Win+Alt+방향키
+Window	창
+Window keys	창 단축키

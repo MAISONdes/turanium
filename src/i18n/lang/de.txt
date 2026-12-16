@@ -767,3 +767,31 @@ Ready to focus	Bereit für Fokus
 Start break: {} min	Pause starten: {} Min.
 Start focus: {} min	Fokus starten: {} Min.
 {} min break started	{} Min. Pause gestartet
+Always on top: off	Immer im Vordergrund: aus
+Always on top: on	Immer im Vordergrund: ein
+Bottom half	Untere Hälfte
+Bottom left	Unten links
+Bottom right	Unten rechts
+Centre	Zentrieren
+Centre window	Fenster zentrieren
+Ctrl+Alt+arrows	Strg+Alt+Pfeiltasten
+Left half	Linke Hälfte
+Maximise	Maximieren
+Maximise / restore	Maximieren / wiederherstellen
+Move to next monitor	Auf nächsten Monitor verschieben
+Right half	Rechte Hälfte
+Snap bottom	Unten andocken
+Snap bottom left	Unten links andocken
+Snap bottom right	Unten rechts andocken
+Snap left	Links andocken
+Snap right	Rechts andocken
+Snap top	Oben andocken
+Snap top left	Oben links andocken
+Snap top right	Oben rechts andocken
+Snap, maximise and centre the active window	Aktives Fenster andocken, maximieren und zentrieren
+Top half	Obere Hälfte
+Top left	Oben links
+Top right	Oben rechts
+Win+Alt+arrows	Win+Alt+Pfeiltasten
+Window	Fenster
+Window keys	Fenstertasten

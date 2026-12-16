@@ -767,3 +767,31 @@ Ready to focus	Готово к фокусу
 Start break: {} min	Начать перерыв: {} мин
 Start focus: {} min	Начать фокус: {} мин
 {} min break started	Начался перерыв на {} мин
+Always on top: off	Поверх всех окон: выкл.
+Always on top: on	Поверх всех окон: вкл.
+Bottom half	Нижняя половина
+Bottom left	Снизу слева
+Bottom right	Снизу справа
+Centre	По центру
+Centre window	Окно по центру
+Ctrl+Alt+arrows	Ctrl+Alt+стрелки
+Left half	Левая половина
+Maximise	Развернуть
+Maximise / restore	Развернуть / восстановить
+Move to next monitor	Переместить на другой монитор
+Right half	Правая половина
+Snap bottom	Прикрепить снизу
+Snap bottom left	Прикрепить снизу слева
+Snap bottom right	Прикрепить снизу справа
+Snap left	Прикрепить слева
+Snap right	Прикрепить справа
+Snap top	Прикрепить сверху
+Snap top left	Прикрепить сверху слева
+Snap top right	Прикрепить сверху справа
+Snap, maximise and centre the active window	Прикрепляйте, разворачивайте и центрируйте активное окно
+Top half	Верхняя половина
+Top left	Сверху слева
+Top right	Сверху справа
+Win+Alt+arrows	Win+Alt+стрелки
+Window	Окно
+Window keys	Клавиши окон

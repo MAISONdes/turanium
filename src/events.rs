@@ -111,6 +111,8 @@ pub enum AppEvent {
     CloseIsland,
     /// Close the island, wait for focus to return to the previous app, then send Ctrl+V.
     CloseAndPaste,
+    /// Close the island, wait for focus to return, then arrange the target window.
+    CloseAndArrange { hwnd: isize, action: crate::window::arrange::Action },
     /// What looking for an update has found.
     Update(crate::update::Status),
     /// Notifications were set up from their tab, or not.

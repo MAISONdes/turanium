@@ -767,3 +767,31 @@ Ready to focus	集中の準備完了
 Start break: {} min	休憩を開始: {} 分
 Start focus: {} min	集中を開始: {} 分
 {} min break started	{} 分の休憩が始まりました
+Always on top: off	常に最前面: オフ
+Always on top: on	常に最前面: オン
+Bottom half	下半分
+Bottom left	左下
+Bottom right	右下
+Centre	中央
+Centre window	ウィンドウを中央に配置
+Ctrl+Alt+arrows	Ctrl+Alt+矢印キー
+Left half	左半分
+Maximise	最大化
+Maximise / restore	最大化 / 元に戻す
+Move to next monitor	次のモニターに移動
+Right half	右半分
+Snap bottom	下にスナップ
+Snap bottom left	左下にスナップ
+Snap bottom right	右下にスナップ
+Snap left	左にスナップ
+Snap right	右にスナップ
+Snap top	上にスナップ
+Snap top left	左上にスナップ
+Snap top right	右上にスナップ
+Snap, maximise and centre the active window	アクティブなウィンドウをスナップ・最大化・中央配置
+Top half	上半分
+Top left	左上
+Top right	右上
+Win+Alt+arrows	Win+Alt+矢印キー
+Window	ウィンドウ
+Window keys	ウィンドウキー

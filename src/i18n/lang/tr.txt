@@ -767,3 +767,31 @@ Ready to focus	Odağa hazır
 Start break: {} min	Mola başlat: {} dk
 Start focus: {} min	Odak başlat: {} dk
 {} min break started	{} dk mola başladı
+Always on top: off	Her zaman üstte: kapat
+Always on top: on	Her zaman üstte: aç
+Bottom half	Alt yarı
+Bottom left	Sol alt
+Bottom right	Sağ alt
+Centre	Ortala
+Centre window	Pencereyi ortala
+Ctrl+Alt+arrows	Ctrl+Alt+oklar
+Left half	Sol yarı
+Maximise	Büyüt
+Maximise / restore	Büyüt / eski boyut
+Move to next monitor	Diğer monitöre taşı
+Right half	Sağ yarı
+Snap bottom	Alt yarıya yasla
+Snap bottom left	Sol alt köşeye yasla
+Snap bottom right	Sağ alt köşeye yasla
+Snap left	Sol yarıya yasla
+Snap right	Sağ yarıya yasla
+Snap top	Üst yarıya yasla
+Snap top left	Sol üst köşeye yasla
+Snap top right	Sağ üst köşeye yasla
+Snap, maximise and centre the active window	Etkin pencereyi yasla, büyüt ve ortala
+Top half	Üst yarı
+Top left	Sol üst
+Top right	Sağ üst
+Win+Alt+arrows	Win+Alt+oklar
+Window	Pencere
+Window keys	Pencere tuşları

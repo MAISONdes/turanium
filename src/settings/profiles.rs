@@ -5,8 +5,8 @@ use super::widgets::{self, INSET, Look, Pointer, R_CONTROL, WHITE, faint, lit};
 use crate::config::Rgba;
 use crate::i18n::tr;
 use crate::layout::RectF;
-use crate::search::profiles::{MAX_ITEMS, Profile, item_count_label};
-use crate::ui::painter::{Painter, TextStyle};
+use crate::search::profiles::{MAX_ITEMS, Profile, item_count_label, item_layout_label};
+use crate::ui::painter::{Align, Painter, TextStyle};
 
 /// What a press does here.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -117,16 +117,25 @@ pub fn draw(
         let name_st = TextStyle { size: 12.5, weight: 600, color: WHITE, ellipsis: true, ..TextStyle::default() };
         let target_st = TextStyle { size: 11.5, color: faint(0x88), ellipsis: true, ..TextStyle::default() };
         let plain_st = TextStyle { size: 12.0, color: WHITE, ellipsis: true, ..TextStyle::default() };
+        let layout_st = TextStyle { size: 11.0, color: faint(0x9A), align: Align::Right, ellipsis: true, ..TextStyle::default() };
         for (j, item) in active.items.iter().enumerate() {
             if j > 0 {
                 widgets::hairline(p, x0, y, w);
             }
             let line = RectF { x: x0, y, w, h: ITEM_H };
-            let text_w = (w - 34.0).max(40.0);
+            let mut text_w = (w - 34.0).max(40.0);
+            if let Some(badge) = item_layout_label(item) {
+                let badge_w = (p.text_width(badge, &layout_st).ceil() + 6.0).min(120.0);
+                let bx = x0 + w - 34.0 - badge_w;
+                if bx > x0 + 60.0 {
+                    p.text(badge, RectF { x: bx, w: badge_w, ..line }, &layout_st);
+                    text_w = (bx - x0 - 8.0).max(40.0);
+                }
+            }
             if item.label.is_empty() {
                 p.text(&item.target, RectF { w: text_w, ..line }, &plain_st);
             } else {
-                let lw = (text_w * 0.36).clamp(80.0, 200.0);
+                let lw = (text_w * 0.36).clamp(80.0, 200.0).min((text_w - 48.0).max(40.0));
                 p.text(&item.label, RectF { w: lw, ..line }, &name_st);
                 let tx = x0 + lw + 10.0;
                 let tw = (text_w - lw - 10.0).max(40.0);
@@ -165,8 +174,8 @@ mod tests {
             Profile {
                 name: "Kodlama".into(),
                 items: vec![
-                    ProfileItem { target: r"shell:AppsFolder\Microsoft.WindowsTerminal_8wekyb3d8bbwe!App".into(), label: "Terminal".into() },
-                    ProfileItem { target: "https://github.com".into(), label: String::new() },
+                    ProfileItem { target: r"shell:AppsFolder\Microsoft.WindowsTerminal_8wekyb3d8bbwe!App".into(), label: "Terminal".into(), layout: Some("left-half".into()) },
+                    ProfileItem { target: "https://github.com".into(), label: String::new(), layout: None },
                 ],
             },
             Profile { name: "Toplantı".into(), items: vec![] },
@@ -182,5 +191,26 @@ mod tests {
         assert!(hits.iter().any(|(_, h)| *h == ProfilesHit::RemoveItem(0, 1)));
         assert!(hits.iter().any(|(_, h)| *h == ProfilesHit::Paste));
         assert!(hits.iter().all(|(r, _)| r.x >= 0.0 && r.x + r.w <= 640.0 && r.y + r.h <= h));
+    }
+
+    #[test]
+    #[ignore = "a picture"]
+    fn picture_settings_profiles_layout() {
+        let list = vec![
+            Profile {
+                name: "Kodlama".into(),
+                items: vec![
+                    ProfileItem { target: r"shell:AppsFolder\Microsoft.WindowsTerminal_8wekyb3d8bbwe!App".into(), label: "Terminal".into(), layout: Some("left-half".into()) },
+                    ProfileItem { target: r"D:\Demo\Editor.exe".into(), label: "Editor".into(), layout: Some("right-half".into()) },
+                    ProfileItem { target: "https://github.com".into(), label: String::new(), layout: None },
+                ],
+            },
+            Profile { name: "Toplantı".into(), items: vec![] },
+        ];
+        let h = height(&list, 0, 640.0);
+        let mut hits = Vec::new();
+        crate::ui::painter::shot::take("settings-profiles-layout", 640, h as u32, |p| {
+            draw(p, &Pointer::default(), RectF { x: 0.0, y: 0.0, w: 640.0, h }, &list, 0, None, &mut hits);
+        });
     }
 }

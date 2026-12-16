@@ -2,16 +2,19 @@
 //! in `data\profiles.json` and launched sequentially via `ShellExecuteExW`.
 //! No background watcher: the file is reloaded only when its metadata changes.
 
+use std::collections::HashSet;
 use std::io;
 use std::path::Path;
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 use serde::{Deserialize, Serialize};
 
 use super::{AppItem, Found, Target, fold, pathopen, score, shell, url};
 use crate::i18n::{tr, trf};
 use crate::kept;
-use crate::taskbar::pins::valid_app_id;
+use crate::log;
+use crate::taskbar::pins::{program_of_app, valid_app_id};
+use crate::window::arrange;
 
 /// Maximum number of saved profiles.
 pub const MAX_PROFILES: usize = 20;
@@ -30,6 +33,9 @@ pub struct ProfileItem {
     /// Optional human-readable name (e.g. an app's display name).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub label: String,
+    /// Optional window layout applied after launch (canonical action id, e.g. `"left-half"`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub layout: Option<String>,
 }
 
 impl ProfileItem {
@@ -67,7 +73,7 @@ pub enum ProfileQuery {
     ListAll,
     Filter(String),
     Create(String),
-    AddItem { profile: String, target: String },
+    AddItem { profile: String, target: String, layout: Option<String> },
 }
 
 /// Outcome of trying to append an item to a profile.
@@ -161,6 +167,83 @@ pub fn short_target(target: &str) -> String {
     clean.rsplit_once('\\').map_or_else(|| target.to_string(), |(_, name)| if name.is_empty() { target.to_string() } else { name.to_string() })
 }
 
+/// Parses a profile layout name in Turkish, English, or canonical action id.
+pub fn parse_layout(s: &str) -> Option<arrange::Action> {
+    let folded = fold(s);
+    let norm = folded.split_whitespace().collect::<Vec<_>>().join(" ");
+    match norm.as_str() {
+        "left-half" | "sol yari" | "left half" | "left" => Some(arrange::Action::LeftHalf),
+        "right-half" | "sag yari" | "right half" | "right" => Some(arrange::Action::RightHalf),
+        "top-half" | "ust yari" | "top half" | "top" => Some(arrange::Action::TopHalf),
+        "bottom-half" | "alt yari" | "bottom half" | "bottom" => Some(arrange::Action::BottomHalf),
+        "top-left" | "sol ust" | "ust sol" | "top left" => Some(arrange::Action::TopLeft),
+        "top-right" | "sag ust" | "ust sag" | "top right" => Some(arrange::Action::TopRight),
+        "bottom-left" | "sol alt" | "alt sol" | "bottom left" => Some(arrange::Action::BottomLeft),
+        "bottom-right" | "sag alt" | "alt sag" | "bottom right" => Some(arrange::Action::BottomRight),
+        "maximize" | "maximise" | "buyut" => Some(arrange::Action::Maximize),
+        "center" | "centre" | "ortala" => Some(arrange::Action::Center),
+        _ => None,
+    }
+}
+
+/// Short localised name for a profile item's layout.
+pub fn layout_label(action: arrange::Action) -> &'static str {
+    match action {
+        arrange::Action::LeftHalf => tr("Left half"),
+        arrange::Action::RightHalf => tr("Right half"),
+        arrange::Action::TopHalf => tr("Top half"),
+        arrange::Action::BottomHalf => tr("Bottom half"),
+        arrange::Action::TopLeft => tr("Top left"),
+        arrange::Action::TopRight => tr("Top right"),
+        arrange::Action::BottomLeft => tr("Bottom left"),
+        arrange::Action::BottomRight => tr("Bottom right"),
+        arrange::Action::Maximize => tr("Maximise"),
+        arrange::Action::Center => tr("Centre"),
+        arrange::Action::NextMonitor | arrange::Action::ToggleTopmost => "",
+    }
+}
+
+/// Localised layout name for `item`, if it has a valid layout.
+pub fn item_layout_label(item: &ProfileItem) -> Option<&'static str> {
+    item.layout.as_deref().and_then(parse_layout).map(layout_label).filter(|s| !s.is_empty())
+}
+
+/// Lowercase exe stem for direct `.exe` paths or file names; `None` for URLs,
+/// folders, non-exe files, and `shell:AppsFolder\` entries.
+pub fn exe_stem(target: &str) -> Option<String> {
+    let s = target.trim().trim_matches('"').trim();
+    if s.is_empty() {
+        return None;
+    }
+    if let Some(colon) = s.find(':') {
+        let is_drive = colon == 1 && s.as_bytes()[0].is_ascii_alphabetic();
+        if !is_drive {
+            return None;
+        }
+    }
+    let file_name = s.rsplit(['\\', '/']).next()?;
+    let (stem, ext) = file_name.rsplit_once('.')?;
+    if stem.is_empty() || !ext.eq_ignore_ascii_case("exe") {
+        return None;
+    }
+    Some(stem.to_ascii_lowercase())
+}
+
+fn clean_layout(raw: Option<String>) -> Option<String> {
+    let s = raw?;
+    let t = s.trim();
+    if t.is_empty() {
+        return None;
+    }
+    match parse_layout(t) {
+        Some(action) => Some(action.id().to_string()),
+        None => {
+            log::debug(&format!("unknown profile layout ignored: {t}"));
+            None
+        }
+    }
+}
+
 /// Parses `q` as a profile command in Turkish or English.
 pub fn parse_query(q: &str) -> Option<ProfileQuery> {
     let trimmed = q.trim();
@@ -179,14 +262,29 @@ pub fn parse_query(q: &str) -> Option<ProfileQuery> {
     if rest.is_empty() {
         return Some(ProfileQuery::ListAll);
     }
-    // `profil <name> + <target>` / `profile <name> + <target>`
+    // `profil <name> + <target>` or `profil <name> + <target> | <layout>`
     if let Some((left, right)) = rest.split_once('+') {
         let profile = left.trim();
-        let target = right.trim();
-        if profile.is_empty() || target.is_empty() {
+        let right = right.trim();
+        if profile.is_empty() || right.is_empty() {
             return None;
         }
-        return Some(ProfileQuery::AddItem { profile: profile.to_string(), target: target.to_string() });
+        // Split at the last `|` only when what follows is a valid layout name; otherwise
+        // keep `|` as part of the target (e.g. URL query strings).
+        let (target, layout) = match right.rsplit_once('|') {
+            Some((t, l)) => match parse_layout(l) {
+                Some(action) => {
+                    let t = t.trim();
+                    if t.is_empty() {
+                        return None;
+                    }
+                    (t, Some(action.id().to_string()))
+                }
+                None => (right, None),
+            },
+            None => (right, None),
+        };
+        return Some(ProfileQuery::AddItem { profile: profile.to_string(), target: target.to_string(), layout });
     }
     // `profil yeni <name>` / `profile new <name>`
     if let Some(sp) = rest.find(char::is_whitespace) {
@@ -214,13 +312,13 @@ pub fn resolve_target(raw: &str, apps: &[AppItem]) -> Option<ProfileItem> {
             return None;
         }
         let label = apps.iter().find(|a| a.id.eq_ignore_ascii_case(id)).map(|a| a.name.clone()).unwrap_or_default();
-        return Some(ProfileItem { target: format!("{APPS_FOLDER_PREFIX}{id}"), label });
+        return Some(ProfileItem { target: format!("{APPS_FOLDER_PREFIX}{id}"), label, layout: None });
     }
     if let Some(pq) = pathopen::parse(t) {
-        return Some(ProfileItem { target: pq.path, label: String::new() });
+        return Some(ProfileItem { target: pq.path, label: String::new(), layout: None });
     }
     if let Some(addr) = url::detect(t) {
-        return Some(ProfileItem { target: addr, label: String::new() });
+        return Some(ProfileItem { target: addr, label: String::new(), layout: None });
     }
     let folded_query = fold(t);
     let best = apps
@@ -234,7 +332,7 @@ pub fn resolve_target(raw: &str, apps: &[AppItem]) -> Option<ProfileItem> {
             Some((s, a.name.len(), i, a))
         })
         .min_by_key(|(s, len, i, _)| (*s, *len, *i))?;
-    Some(ProfileItem { target: format!("{APPS_FOLDER_PREFIX}{}", best.3.id), label: best.3.name.clone() })
+    Some(ProfileItem { target: format!("{APPS_FOLDER_PREFIX}{}", best.3.id), label: best.3.name.clone(), layout: None })
 }
 
 /// Parses clipboard text from Settings' "Paste link" into a `ProfileItem`.
@@ -307,7 +405,7 @@ pub fn rows(q: &str, profiles: &[Profile], apps: &[AppItem]) -> Vec<Found> {
                 target: Target::Profile(ProfileAction::Create(name)),
             }]
         }
-        ProfileQuery::AddItem { profile, target } => {
+        ProfileQuery::AddItem { profile, target, layout } => {
             let folded = fold(&profile);
             let Some(existing) = profiles.iter().find(|p| fold(&p.name) == folded) else {
                 return Vec::new();
@@ -315,16 +413,21 @@ pub fn rows(q: &str, profiles: &[Profile], apps: &[AppItem]) -> Vec<Found> {
             if existing.items.len() >= MAX_ITEMS {
                 return Vec::new();
             }
-            let Some(item) = resolve_target(&target, apps) else {
+            let Some(mut item) = resolve_target(&target, apps) else {
                 return Vec::new();
             };
+            item.layout = layout;
             if existing.items.iter().any(|i| i.target.eq_ignore_ascii_case(&item.target)) {
                 return Vec::new();
             }
             let shown = item.display_name();
+            let detail = match item_layout_label(&item) {
+                Some(lbl) => format!("{} · {lbl}", tr("Profile")),
+                None => tr("Profile").into(),
+            };
             vec![Found {
                 name: trf("Add to {}: {}", &[&existing.name, &shown]),
-                detail: tr("Profile").into(),
+                detail,
                 target: Target::Profile(ProfileAction::AddItem { profile: existing.name.clone(), item }),
             }]
         }
@@ -346,10 +449,11 @@ pub fn create_in(list: &mut Vec<Profile>, name: &str) -> bool {
 }
 
 /// Appends `item` to the named profile inside `list`.
-pub fn add_item_in(list: &mut [Profile], profile_name: &str, item: ProfileItem) -> AddResult {
+pub fn add_item_in(list: &mut [Profile], profile_name: &str, mut item: ProfileItem) -> AddResult {
     if !valid_target(&item.target) {
         return AddResult::Invalid;
     }
+    item.layout = clean_layout(item.layout);
     let folded = fold(profile_name);
     let Some(p) = list.iter_mut().find(|p| fold(&p.name) == folded) else {
         return AddResult::NotFound;
@@ -373,10 +477,11 @@ pub fn load(file: &Path) -> Vec<Profile> {
             continue;
         }
         let added = out.last_mut().unwrap();
-        for item in p.items {
+        for mut item in p.items {
             if added.items.len() >= MAX_ITEMS {
                 break;
             }
+            item.layout = clean_layout(item.layout);
             if valid_target(&item.target) && !added.items.iter().any(|i| i.target.eq_ignore_ascii_case(&item.target)) {
                 added.items.push(item);
             }
@@ -421,9 +526,116 @@ pub fn launch_items(items: &[ProfileItem], mut open: impl FnMut(&str) -> bool) -
     (opened, items.len())
 }
 
+/// Cumulative lookup intervals: 0.7 s, 1.5 s, 3.0 s, 5.0 s.
+const SNAP_STEP_MS: [u64; 4] = [700, 800, 1500, 2000];
+
+struct PendingSnap {
+    pid: Option<u32>,
+    stem: Option<String>,
+    excluded: HashSet<isize>,
+    action: arrange::Action,
+}
+
+/// Whether we have a way to match the newly opened window (by PID or fallback exe stem).
+fn can_locate_window(pid: Option<u32>, stem: Option<&str>) -> bool {
+    pid.is_some() || stem.is_some()
+}
+
+fn fallback_exe_stem(target: &str) -> Option<String> {
+    if let Some(stem) = exe_stem(target) {
+        return Some(stem);
+    }
+    let head = target.get(..APPS_FOLDER_PREFIX.len())?;
+    if head.eq_ignore_ascii_case(APPS_FOLDER_PREFIX) {
+        let id = &target[APPS_FOLDER_PREFIX.len()..];
+        return program_of_app(id).and_then(|p| exe_stem(&p));
+    }
+    None
+}
+
 /// Launches every item in `profile` sequentially on a worker thread.
 pub fn launch(profile: &Profile) -> (usize, usize) {
     launch_items(&profile.items, shell::open_target)
+}
+
+/// Launches every item in `profile` sequentially on a worker thread, reports
+/// `(opened, total)` immediately through `on_launched`, and then waits on the
+/// same worker thread at 0.7 / 1.5 / 3.0 / 5.0 s to arrange items with layouts.
+pub fn launch_and_snap(profile: &Profile, on_launched: impl FnOnce(usize, usize)) {
+    let mut opened = 0usize;
+    let mut pending: Vec<PendingSnap> = Vec::new();
+    for item in &profile.items {
+        let action = match item.layout.as_deref() {
+            Some(raw) if !raw.trim().is_empty() => match parse_layout(raw) {
+                Some(a) => Some(a),
+                None => {
+                    log::debug(&format!("unknown profile layout ignored: {raw}"));
+                    None
+                }
+            },
+            _ => None,
+        };
+        let Some(action) = action else {
+            if shell::open_target(&item.target) {
+                opened += 1;
+            }
+            continue;
+        };
+        let stem = fallback_exe_stem(&item.target);
+        let excluded = stem.as_deref().map(arrange::existing_windows_by_exe_stem).unwrap_or_default();
+        let (ok, pid) = shell::open_target_with_pid(&item.target);
+        if !ok {
+            continue;
+        }
+        opened += 1;
+        if can_locate_window(pid, stem.as_deref()) {
+            pending.push(PendingSnap { pid, stem, excluded, action });
+        } else {
+            log::debug(&format!("profile layout skipped (no pid or exe stem, {:?})", action));
+        }
+    }
+    on_launched(opened, profile.items.len());
+    if pending.is_empty() {
+        return;
+    }
+    for delay_ms in SNAP_STEP_MS {
+        std::thread::sleep(Duration::from_millis(delay_ms));
+        let mut snapped: Vec<isize> = Vec::new();
+        pending.retain(|p| {
+            let by_pid = p.pid.and_then(arrange::find_window_by_pid);
+            let hwnd = by_pid.or_else(|| {
+                p.stem.as_deref().and_then(|s| arrange::find_window_by_exe_stem(s, &p.excluded))
+            });
+            let Some(hwnd) = hwnd else {
+                return true;
+            };
+            let via = if by_pid.is_some() { "pid" } else { "exe" };
+            let pid_str = p.pid.map_or_else(|| "-".into(), |v| v.to_string());
+            // Use idempotent placement so a window opening already maximised is not restored.
+            match arrange::place(hwnd, p.action) {
+                Ok(()) => log::debug(&format!("profile window arranged ({via}, pid {pid_str}, {:?})", p.action)),
+                Err(e) => log::debug(&format!("profile window arrange failed ({via}, pid {pid_str}, {:?}): {e}", p.action)),
+            }
+            snapped.push(hwnd);
+            false
+        });
+        for hwnd in snapped {
+            for p in &mut pending {
+                p.excluded.insert(hwnd);
+            }
+        }
+        if pending.is_empty() {
+            return;
+        }
+    }
+    for p in pending {
+        let pid_str = p.pid.map_or_else(|| "-".into(), |v| v.to_string());
+        log::debug(&format!(
+            "profile window not found (pid {pid_str}, {:?}, stem={:?})",
+            p.action,
+            p.stem.as_deref().unwrap_or("-")
+        ));
+    }
 }
 
 /// Short user-facing status line after launching a profile.
@@ -444,7 +656,7 @@ mod tests {
     }
 
     fn item(target: &str) -> ProfileItem {
-        ProfileItem { target: target.into(), label: String::new() }
+        ProfileItem { target: target.into(), label: String::new(), layout: None }
     }
 
     #[test]
@@ -466,12 +678,29 @@ mod tests {
 
         assert_eq!(
             parse_query(r"profil kod + C:\x"),
-            Some(ProfileQuery::AddItem { profile: "kod".into(), target: r"C:\x".into() })
+            Some(ProfileQuery::AddItem { profile: "kod".into(), target: r"C:\x".into(), layout: None })
         );
         assert_eq!(
             parse_query(r"profile code + C:\x"),
-            Some(ProfileQuery::AddItem { profile: "code".into(), target: r"C:\x".into() })
+            Some(ProfileQuery::AddItem { profile: "code".into(), target: r"C:\x".into(), layout: None })
         );
+        assert_eq!(
+            parse_query(r"profil kod + C:\x | sol yarı"),
+            Some(ProfileQuery::AddItem { profile: "kod".into(), target: r"C:\x".into(), layout: Some("left-half".into()) })
+        );
+        assert_eq!(
+            parse_query(r"profile code + C:\x | left half"),
+            Some(ProfileQuery::AddItem { profile: "code".into(), target: r"C:\x".into(), layout: Some("left-half".into()) })
+        );
+        assert_eq!(
+            parse_query(r"profil kod + C:\x | bilinmeyen"),
+            Some(ProfileQuery::AddItem { profile: "kod".into(), target: r"C:\x | bilinmeyen".into(), layout: None })
+        );
+        assert_eq!(
+            parse_query(r"profil kod + C:\x | "),
+            Some(ProfileQuery::AddItem { profile: "kod".into(), target: r"C:\x |".into(), layout: None })
+        );
+        assert_eq!(parse_query("profil kod + | sol yarı"), None);
         assert_eq!(parse_query("profil kod + "), None);
         assert_eq!(parse_query("chrome"), None);
         assert_eq!(parse_query("pro"), None);
@@ -491,6 +720,7 @@ mod tests {
             Some(ProfileItem {
                 target: r"shell:AppsFolder\Microsoft.WindowsTerminal_8wekyb3d8bbwe!App".into(),
                 label: "Terminal".into(),
+                layout: None,
             })
         );
         assert_eq!(
@@ -498,6 +728,7 @@ mod tests {
             Some(ProfileItem {
                 target: r"shell:AppsFolder\Microsoft.WindowsTerminal_8wekyb3d8bbwe!App".into(),
                 label: "Terminal".into(),
+                layout: None,
             })
         );
         assert_eq!(resolve_target("unknown_xyz", &apps), None);
@@ -591,11 +822,11 @@ mod tests {
     fn a_plus_inside_the_target_stays_in_the_target_and_names_cannot_hold_one() {
         assert_eq!(
             parse_query("profil kod + https://a.com/?q=a+b"),
-            Some(ProfileQuery::AddItem { profile: "kod".into(), target: "https://a.com/?q=a+b".into() })
+            Some(ProfileQuery::AddItem { profile: "kod".into(), target: "https://a.com/?q=a+b".into(), layout: None })
         );
         assert_eq!(
             parse_query("profil  kod   +   C:\\x  "),
-            Some(ProfileQuery::AddItem { profile: "kod".into(), target: "C:\\x".into() })
+            Some(ProfileQuery::AddItem { profile: "kod".into(), target: "C:\\x".into(), layout: None })
         );
         assert_eq!(parse_query("profil + x"), None);
         assert!(!valid_name("a+b"));
@@ -663,5 +894,119 @@ mod tests {
         assert_eq!(short_target(r"D:\"), r"D:\");
         assert_eq!(short_target("https://github.com/"), "github.com");
         assert_eq!(short_target(r"shell:AppsFolder\X.Y!App"), "X.Y!App");
+    }
+
+    #[test]
+    fn profile_layouts_parse_bilingually_and_legacy_json_loads_without_layout() {
+        assert_eq!(parse_layout("sol yarı"), Some(arrange::Action::LeftHalf));
+        assert_eq!(parse_layout("SAG YARI"), Some(arrange::Action::RightHalf));
+        assert_eq!(parse_layout("left half"), Some(arrange::Action::LeftHalf));
+        assert_eq!(parse_layout("top left"), Some(arrange::Action::TopLeft));
+        assert_eq!(parse_layout("sağ alt"), Some(arrange::Action::BottomRight));
+        assert_eq!(parse_layout("BÜYÜT"), Some(arrange::Action::Maximize));
+        assert_eq!(parse_layout("ortala"), Some(arrange::Action::Center));
+        assert_eq!(parse_layout("center"), Some(arrange::Action::Center));
+        assert_eq!(parse_layout("left-half"), Some(arrange::Action::LeftHalf));
+        assert_eq!(parse_layout("bogus"), None);
+        assert_eq!(parse_layout(""), None);
+
+        // Old profiles.json without `layout` loads cleanly and omits `layout` when re-saved.
+        let file = kept::test_file("profiles-legacy");
+        let _ = std::fs::remove_file(&file);
+        std::fs::write(
+            &file,
+            r#"[{"name":"Kodlama","items":[{"target":"https://github.com"},{"target":"C:\\Tools\\a.exe","layout":"sol yarı"},{"target":"C:\\Tools\\b.exe","layout":"bilinmeyen"}]}]"#,
+        )
+        .unwrap();
+        let loaded = load(&file);
+        assert_eq!(loaded.len(), 1);
+        assert_eq!(loaded[0].items.len(), 3);
+        assert_eq!(loaded[0].items[0].layout, None);
+        assert_eq!(loaded[0].items[1].layout.as_deref(), Some("left-half"));
+        assert_eq!(loaded[0].items[2].layout, None, "unknown layout is ignored");
+
+        let json = serde_json::to_string(&loaded[0].items[0]).unwrap();
+        assert!(!json.contains("layout"), "empty layout is omitted from json: {json}");
+        std::fs::remove_file(&file).unwrap();
+
+        // Search row shows the parsed layout in detail and stores canonical id on the item.
+        let apps = vec![app("Terminal", "Microsoft.WindowsTerminal_8wekyb3d8bbwe!App")];
+        let r = rows("profil kodlama + Terminal | sağ yarı", &loaded, &apps);
+        assert_eq!(r.len(), 1);
+        assert_eq!(r[0].detail, "Profile · Right half");
+        match &r[0].target {
+            Target::Profile(ProfileAction::AddItem { item, .. }) => assert_eq!(item.layout.as_deref(), Some("right-half")),
+            other => panic!("unexpected target: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn adding_an_item_stores_a_canonical_layout_and_drops_an_unknown_one() {
+        let mut list = vec![Profile { name: "Kodlama".into(), items: vec![] }];
+        let with = |layout: &str| ProfileItem { target: r"C:\Tools\a.exe".into(), label: String::new(), layout: Some(layout.into()) };
+        assert_eq!(add_item_in(&mut list, "kodlama", with(" Sol Yarı ")), AddResult::Added);
+        assert_eq!(list[0].items[0].layout.as_deref(), Some("left-half"));
+
+        let mut list = vec![Profile { name: "Kodlama".into(), items: vec![] }];
+        assert_eq!(add_item_in(&mut list, "kodlama", with("nonsense")), AddResult::Added);
+        assert_eq!(list[0].items[0].layout, None);
+        assert_eq!(add_item_in(&mut list, "kodlama", with("   ")), AddResult::AlreadyPresent);
+    }
+
+    #[test]
+    fn layouts_that_are_not_window_snaps_are_not_accepted_for_profiles() {
+        // Moving to another monitor and always-on-top make no sense for a launch.
+        assert_eq!(parse_layout("next-monitor"), None);
+        assert_eq!(parse_layout("toggle-topmost"), None);
+        assert_eq!(parse_layout("always on top"), None);
+        for a in arrange::Action::ALL {
+            match a {
+                arrange::Action::NextMonitor | arrange::Action::ToggleTopmost => assert_eq!(parse_layout(a.id()), None),
+                _ => assert_eq!(parse_layout(a.id()), Some(a), "{a:?}"),
+            }
+        }
+    }
+
+    #[test]
+    fn exe_stem_only_extracts_executable_names() {
+        assert_eq!(exe_stem(r"C:\Windows\System32\notepad.exe").as_deref(), Some("notepad"));
+        assert_eq!(exe_stem(r#" "C:\Tools\Code.EXE" "#).as_deref(), Some("code"));
+        assert_eq!(exe_stem("https://github.com/app.exe"), None);
+        assert_eq!(exe_stem(r"shell:AppsFolder\Microsoft.WindowsTerminal_8wekyb3d8bbwe!App"), None);
+        assert_eq!(exe_stem(r"C:\Users\Demo\notes.txt"), None);
+    }
+
+    #[test]
+    fn pipe_inside_target_stays_part_of_target_unless_suffix_is_a_valid_layout() {
+        assert_eq!(
+            parse_query("profil kod + https://x/?a=b|c"),
+            Some(ProfileQuery::AddItem { profile: "kod".into(), target: "https://x/?a=b|c".into(), layout: None })
+        );
+        assert_eq!(
+            parse_query("profil kod + https://x/?a=b|c | sol yarı"),
+            Some(ProfileQuery::AddItem {
+                profile: "kod".into(),
+                target: "https://x/?a=b|c".into(),
+                layout: Some("left-half".into()),
+            })
+        );
+        let list = vec![Profile { name: "kod".into(), items: vec![] }];
+        let r = rows("profil kod + https://x/?a=b|c", &list, &[]);
+        assert_eq!(r.len(), 1);
+        match &r[0].target {
+            Target::Profile(ProfileAction::AddItem { item, .. }) => {
+                assert_eq!(item.target, "https://x/?a=b|c");
+                assert_eq!(item.layout, None);
+            }
+            other => panic!("unexpected target: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn pending_snap_waits_with_pid_or_exe_stem_and_skips_when_neither_exists() {
+        assert!(can_locate_window(Some(1234), None));
+        assert!(can_locate_window(None, Some("notepad")));
+        assert!(can_locate_window(Some(1234), Some("notepad")));
+        assert!(!can_locate_window(None, None));
     }
 }

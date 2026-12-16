@@ -777,6 +777,68 @@ impl Default for ScreenshotsCfg {
     }
 }
 
+/// Modifier keys for global window-arrangement shortcuts (+ arrow keys).
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum WindowKeys {
+    #[default]
+    CtrlAlt,
+    WinAlt,
+    Off,
+}
+
+impl WindowKeys {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            WindowKeys::CtrlAlt => "ctrl+alt",
+            WindowKeys::WinAlt => "win+alt",
+            WindowKeys::Off => "off",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<WindowKeys> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "ctrl+alt" => Some(WindowKeys::CtrlAlt),
+            "win+alt" => Some(WindowKeys::WinAlt),
+            "off" => Some(WindowKeys::Off),
+            _ => None,
+        }
+    }
+
+    /// Global hotkey for an arrow direction (`"left"`, `"right"`, `"up"`, `"down"`).
+    pub fn hotkey(self, dir: &str) -> Hotkey {
+        match self {
+            WindowKeys::CtrlAlt => Hotkey::parse(&format!("ctrl+alt+{dir}")).unwrap_or_default(),
+            WindowKeys::WinAlt => Hotkey::parse(&format!("win+alt+{dir}")).unwrap_or_default(),
+            WindowKeys::Off => Hotkey::default(),
+        }
+    }
+
+    /// Shortcut hint shown in Search rows, or `None` when shortcuts are off.
+    pub fn hint(self, arrow: &str) -> Option<String> {
+        match self {
+            WindowKeys::CtrlAlt => Some(format!("Ctrl+Alt+{arrow}")),
+            WindowKeys::WinAlt => Some(format!("Win+Alt+{arrow}")),
+            WindowKeys::Off => None,
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for WindowKeys {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let s = String::deserialize(d)?;
+        WindowKeys::parse(&s).ok_or_else(|| {
+            serde::de::Error::custom(format!("unknown window keys {s:?}, expected \"ctrl+alt\", \"win+alt\" or \"off\""))
+        })
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize, Default)]
+#[serde(default, deny_unknown_fields)]
+pub struct WindowsCfg {
+    /// Global modifier keys for arranging the foreground window (+ arrow keys).
+    pub keys: WindowKeys,
+}
+
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Config {
@@ -800,6 +862,7 @@ pub struct Config {
     pub search: SearchCfg,
     pub preview: PreviewCfg,
     pub screenshots: ScreenshotsCfg,
+    pub windows: WindowsCfg,
     pub ai: AiCfg,
 }
 
@@ -824,6 +887,7 @@ impl Default for Config {
             search: SearchCfg::default(),
             preview: PreviewCfg::default(),
             screenshots: ScreenshotsCfg::default(),
+            windows: WindowsCfg::default(),
             ai: AiCfg::default(),
         };
         c.add_builtin_themes();
@@ -1166,5 +1230,18 @@ dodge = \"off\"").unwrap().island.dodge, Dodge::Off);
         assert!(parse("[widgets]\nbreak_minutes = 2.5\n").is_err());
         assert!(parse("[widgets]\nfocus_minutes = true\n").is_err());
         assert!(parse("[widgets]\nunknown = 1\n").is_err());
+    }
+
+    #[test]
+    fn windows_keys_default_to_ctrl_alt_and_reject_unknown_values() {
+        assert_eq!(parse("").unwrap().windows.keys, WindowKeys::CtrlAlt);
+        assert_eq!(parse("[windows]\nkeys = \"ctrl+alt\"\n").unwrap().windows.keys, WindowKeys::CtrlAlt);
+        assert_eq!(parse("[windows]\nkeys = \"win+alt\"\n").unwrap().windows.keys, WindowKeys::WinAlt);
+        assert_eq!(parse("[windows]\nkeys = \"off\"\n").unwrap().windows.keys, WindowKeys::Off);
+        assert_eq!(WindowKeys::CtrlAlt.hint("←").as_deref(), Some("Ctrl+Alt+←"));
+        assert_eq!(WindowKeys::WinAlt.hint("↑").as_deref(), Some("Win+Alt+↑"));
+        assert_eq!(WindowKeys::Off.hint("←"), None);
+        assert!(parse("[windows]\nkeys = \"shift+alt\"\n").is_err());
+        assert!(parse("[windows]\nunknown = true\n").is_err());
     }
 }

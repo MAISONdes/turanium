@@ -82,7 +82,7 @@ in **Settings, General**.
 
 | | |
 |---|---|
-| **Music**: whatever plays on your PC, with a seek bar, volume and, if you like, synced lyrics. The closed island can show the time beside the music.<br>![Music](docs/pictures/music.png) | **Search** (Alt+Space): apps, settings, files, links, paths (with Tab completion), sums, typed commands (volume, brightness, dark/light theme, focus/break timer, notes and tasks), text snippets and workspace profiles. With nothing typed, the last 10 things you opened.<br>![Search](docs/pictures/search.png) |
+| **Music**: whatever plays on your PC, with a seek bar, volume and, if you like, synced lyrics. The closed island can show the time beside the music.<br>![Music](docs/pictures/music.png) | **Search** (Alt+Space): apps, settings, files, links, paths (with Tab completion), sums, typed commands (volume, brightness, dark/light theme, focus/break timer, window arrangement, notes and tasks), text snippets and workspace profiles. With nothing typed, the last 10 things you opened.<br>![Search](docs/pictures/search.png) |
 | **AI**: ChatGPT, Claude, Gemini and others, one click away in your browser.<br>![AI](docs/pictures/ai.png) | **Calendar**: the month, and reminders. Write "call mum 6pm", and the island tells you then.<br>![Calendar](docs/pictures/calendar.png) |
 | **Notes**: write something down. It is saved by itself.<br>![Notes](docs/pictures/notes.png) | **File shelf**: drop files on the island, go to another folder or app, and drag them out again.<br>![File shelf](docs/pictures/shelf.png) |
 | **Widgets**: weather, your drives, and a timer with focus/break sessions (lengths in **Settings, Tabs**, or `focus`/`break` from Search).<br>![Widgets](docs/pictures/widgets.png) | **Wallpapers**: sections such as Calm, Nature and Space, cut to your screen. "Daily" brings a new one every day.<br>![Wallpapers](docs/pictures/wallpapers.png) |
@@ -108,6 +108,7 @@ takes its colour from your desktop picture and changes with it.
 |---|---|
 | Alt+Space | Search. Enter opens, Ctrl+Enter shows the file's folder, Ctrl+Shift+Enter runs as administrator, Tab completes paths, Esc closes |
 | Ctrl+Print Screen | Screenshot: drag over an area or click a window; Enter takes the whole screen, Esc nothing |
+| Ctrl+Alt+← / → / ↑ / ↓ | Window arrangement: snap left or right, maximise/restore, or centre the active window (switch to Win+Alt or Off in Settings, Tabs) |
 | Space on a file in Explorer | Preview |
 | Win+1 to Win+9 | The dock's apps, while the dock is on |
 
@@ -116,8 +117,9 @@ normally opens a window's menu; that comes back when you pick another key.
 
 ### Search
 
+- **Window commands**: type `window` (`pencere`) to list all actions for the previously focused window, or type one directly (`left half` / `sol yarı`, `top left` / `sol üst`, `maximize` / `büyüt`, `center` / `ortala`, `next monitor` / `diğer monitör`, `always on top` / `her zaman üstte`).
 - **Text snippets**: type `;` to list saved shortcuts and built-in date/time keys (`;date`, `;time`, `;now`, `;tarih`, `;saat`, `;tarihsaat`), or `;key = text` (`\n` for newline, `\t` for tab) to save one; Enter pastes it into the previous app. Saved snippets can be listed and deleted in **Settings, Snippets**.
-- **Workspace profiles**: type `profile new <name>` (`profil yeni <ad>`) to create a profile, `profile <name> + <target>` to add an app, folder, file or URL, and `profile <name>` (`profil <ad>`) to launch its items together. Manage profiles and add items from the clipboard in **Settings, Profiles**.
+- **Workspace profiles**: type `profile new <name>` (`profil yeni <ad>`) to create a profile, `profile <name> + <target>` (optionally `| <layout>`, e.g. `| left half` or `| sol yarı`) to add an app, folder, file or URL, and `profile <name>` (`profil <ad>`) to launch its items together and arrange windows with a layout. Manage profiles and add items from the clipboard in **Settings, Profiles**.
 
 ### Reminders
 
