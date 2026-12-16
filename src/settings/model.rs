@@ -64,10 +64,14 @@ pub struct Row {
     pub control: Control,
     /// Starts a new card, apart from the rows above.
     pub apart: bool,
+    pub heading: Option<&'static str>,
 }
 
 impl Row {
-    /// The same row, at the top of a card of its own.
+    fn headed(self, text: &'static str) -> Row {
+        Row { heading: Some(text), ..self.apart() }
+    }
+
     fn apart(self) -> Row {
         Row { apart: true, ..self }
     }
@@ -110,7 +114,7 @@ pub struct Page {
 }
 
 fn row(label: &'static str, desc: &'static str, control: Control) -> Row {
-    Row { label, desc, control, apart: false }
+    Row { label, desc, control, apart: false, heading: None }
 }
 
 /// Which rows share a card: a block control has one to itself, the tabs
@@ -437,11 +441,13 @@ pub fn pages() -> Vec<Page> {
         Page {
             title: k!("Tabs"),
             glyph: '\u{E8A9}',
-            subtitle: k!("Which tabs the open island has, and their keys"),
+            subtitle: k!("Visible tabs, shortcuts and widgets"),
             colour: Rgba(0x13, 0xAF, 0xA8, 0xFF),
             rows: PANELS
                 .iter()
                 .filter_map(|name| PanelId::from_config_name(name).map(|id| row(id.title(), panel_words(id), Control::Panel(name))))
+                .enumerate()
+                .map(|(i, r)| if i == 0 { r.headed(k!("Visible tabs")) } else { r })
                 .chain([
                     row(
                         k!("Search key"),
@@ -452,7 +458,7 @@ pub fn pages() -> Vec<Page> {
                             options: SEARCH_KEYS,
                             get: |c| chosen_key(SEARCH_KEYS, c.search.key),
                         },
-                    ).apart(),
+                    ).headed(k!("Shortcuts")),
                     row(
                         k!("Screenshot key"),
                         k!("Pick an area or a window, from any app"),
@@ -485,7 +491,7 @@ pub fn pages() -> Vec<Page> {
                             options: &[("auto", k!("Auto")), ("celsius", "°C"), ("fahrenheit", "°F")],
                             get: |c| c.widgets.units.name(),
                         },
-                    ),
+                    ).headed(k!("Widgets")),
                     row(
                         k!("Focus time"),
                         k!("Minutes for each focus session in the Widgets tab"),
@@ -704,6 +710,10 @@ mod tests {
         let behaviour = cards_of("Behaviour");
         assert_eq!((behaviour.len(), behaviour[0].clone()), (1, 0..3));
         assert_eq!(cards_of("Data & about"), [0..1, 1..2]);
+        let rows = pages().into_iter().find(|p| p.title == "Tabs").unwrap().rows;
+        let headings: Vec<_> = rows.iter().filter_map(|r| r.heading).collect();
+        assert_eq!(headings, ["Visible tabs", "Shortcuts", "Widgets"]);
+        assert!(rows.iter().filter(|r| r.heading.is_some()).all(|r| r.apart));
         let tabs = cards_of("Tabs");
         assert_eq!(tabs[0], 0..PANELS.len(), "tabs on and off share the first card");
     }

@@ -177,6 +177,29 @@ fn language_files_are_well_formed() {
     assert!(problems.is_empty(), "{}", problems.join("\n"));
 }
 
+#[test]
+fn narrow_panels_keep_the_time_tile_names_and_setup_step_visible() {
+    use crate::ui::painter::{TextStyle, shot};
+    shot::take("short-labels", 464, 198, |p| {
+        for lang in Lang::ALL {
+            let words = super::table(lang);
+            let label = |key: &'static str| words.get(key).copied().unwrap_or(key);
+            let setup = label("Click Set up and approve the administrator prompt once.");
+            assert!(setup.contains(label("Set up")), "{lang:?}: {setup}");
+            assert!(label("Meeting 15:30").ends_with("15:30"));
+            for (text, size, room) in [
+                (label("Meeting 15:30"), 12.5, 153.0),
+                (label("Hotspot"), 11.5, 72.66),
+                (label("Nearby"), 11.5, 72.66),
+                (setup, 12.0, 464.0),
+            ] {
+                let width = p.text_width(text, &TextStyle { size, ..TextStyle::default() });
+                assert!(width <= room, "{lang:?}: {text} needs {width} of {room}");
+            }
+        }
+    });
+}
+
 /// Un-ignore when the translations are done: every key has a translation
 /// in every language file.
 #[test]

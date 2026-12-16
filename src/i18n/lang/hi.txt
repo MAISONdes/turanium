@@ -265,7 +265,6 @@ Muted apps	म्यूट किए गए ऐप्स
 NET	नेटवर्क
 Narrator	कथावाचक
 Nature	प्रकृति
-Nearby sharing	आस-पास साझाकरण
 Needs Office or LibreOffice (free)	Office या LibreOffice (निःशुल्क) चाहिए
 Needs a password: opening Windows' Wi-Fi list	पासवर्ड चाहिए: Windows की Wi-Fi सूची खोली जा रही है
 Network and internet	नेटवर्क और इंटरनेट
@@ -312,7 +311,6 @@ Notifications	सूचनाएँ
 Notifications aren't set up: {}. You can do it later in the Notifications tab.	सूचनाएँ सेट अप नहीं हैं: {}। आप इसे बाद में सूचनाएँ टैब में कर सकते हैं।
 Notifications couldn't be set up: {}	सूचनाएँ सेट अप नहीं की जा सकीं: {}
 Notifications in the island	आइलैंड में सूचनाएँ
-Notifications need your permission	सूचनाओं के लिए आपकी अनुमति चाहिए
 Notifications: not set up yet: see the Notifications tab	सूचनाएँ: अभी सेट अप नहीं: सूचनाएँ टैब देखें
 Notifications: set up	सूचनाएँ: सेट अप हैं
 Ocean	समुद्र
@@ -554,7 +552,6 @@ When nothing is playing	जब कुछ नहीं चल रहा हो
 Where Turanium goes	Turanium कहाँ इंस्टॉल हो
 Where things are kept, and the version	चीज़ें कहाँ रखी हैं, और संस्करण
 Which monitor shows the island	आइलैंड किस मॉनिटर पर दिखे
-Which tabs the open island has, and their keys	खुले आइलैंड में कौन-से टैब हों, और उनकी कुंजियाँ
 While something plays	कुछ चलने के दौरान
 Wi-Fi	Wi-Fi
 Wi-Fi is off	Wi-Fi बंद है
@@ -563,7 +560,6 @@ Windows	Windows
 Windows Security	Windows सुरक्षा
 Windows Update	Windows अपडेट
 Windows asks for your permission once	Windows एक बार आपकी अनुमति माँगता है
-Windows asks once; Turanium then restarts	Windows एक बार पूछता है; फिर Turanium पुनः प्रारंभ होता है
 Windows behind don't show through; music colours still do	पीछे की विंडो नहीं झलकतीं; संगीत के रंग फिर भी दिखते हैं
 Windows can't read that picture	Windows वह चित्र नहीं पढ़ सकता
 Windows couldn't join {}	Windows {} से कनेक्ट नहीं हो सका
@@ -667,7 +663,6 @@ Not connected	कनेक्ट नहीं है
 Mono	मोनो
 Quick settings button	त्वरित सेटिंग्स बटन
 Never	कभी नहीं
-Add a reminder, e.g. Meeting 15:30	रिमाइंडर जोड़ें, जैसे मीटिंग 15:30
 Volume, Wi-Fi and more in one click	वॉल्यूम, Wi-Fi और बहुत कुछ एक क्लिक में
 Desktop PCs only	सिर्फ़ डेस्कटॉप PC
 Find an app	ऐप ढूँढें
@@ -792,3 +787,11 @@ Top right	ऊपर दाएँ
 Win+Alt+arrows	Win+Alt+तीर कुंजियाँ
 Window	विंडो
 Window keys	विंडो कुंजियाँ
+Meeting 15:30	बैठक 15:30
+Hotspot	हॉटस्पॉट
+Nearby	आस-पास
+More	और
+Visible tabs	दिखने वाले टैब
+Shortcuts	शॉर्टकट
+Visible tabs, shortcuts and widgets	दिखने वाले टैब, शॉर्टकट और विजेट
+Click Set up and approve the administrator prompt once.	“सेट अप करें” चुनें और एक बार व्यवस्थापक की अनुमति दें।

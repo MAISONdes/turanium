@@ -17,7 +17,6 @@ About this PC	Hakkında
 Accent colour	Vurgu rengi
 Accessibility	Erişilebilirlik
 Activation	Etkinleştirme
-Add a reminder, e.g. Meeting 15:30	Anımsatıcı ekleyin, ör. Toplantı 15:30
 Add a time, like 6pm or tomorrow	Saat ekleyin, ör. 18:00 veya “tomorrow”
 Airplane mode	Uçak modu
 All	Tümü
@@ -279,7 +278,6 @@ Muted apps	Sessize alınan uygulamalar
 NET	AĞ
 Narrator	Ekran Okuyucusu
 Nature	Doğa
-Nearby sharing	Yakındaki paylaşım
 Needs Office or LibreOffice (free)	Office veya LibreOffice (ücretsiz) gerekir
 Needs a password: opening Windows' Wi-Fi list	Parola gerekiyor: Windows Wi-Fi listesi açılıyor
 Network and internet	Ağ ve internet
@@ -330,7 +328,6 @@ Notifications	Bildirimler
 Notifications aren't set up: {}. You can do it later in the Notifications tab.	Bildirimler ayarlanmadı: {}. Bunu daha sonra Bildirimler sekmesinde yapabilirsiniz.
 Notifications couldn't be set up: {}	Bildirimler ayarlanamadı: {}
 Notifications in the island	Adada bildirimler
-Notifications need your permission	Bildirimler için izniniz gerekiyor
 Notifications: not set up yet: see the Notifications tab	Bildirimler: henüz ayarlanmadı: Bildirimler sekmesine bakın
 Notifications: set up	Bildirimler: ayarlandı
 Ocean	Okyanus
@@ -430,7 +427,7 @@ Search key	Arama tuşu
 Search the web for “{}”	Web'de ara: “{}”
 Second screen only	Yalnızca ikinci ekran
 Secured	Güvenli
-Set up	Ayarla
+Set up	Kur
 Setting up	Ayarlanıyor
 Settings	Ayarlar
 Settings and clipboard history live here	Ayarlar ve pano geçmişi burada durur
@@ -584,7 +581,6 @@ When nothing is playing	Hiçbir şey çalmıyorken
 Where Turanium goes	Turanium yükleme konumu
 Where things are kept, and the version	Verilerin saklandığı yer ve sürüm
 Which monitor shows the island	Adanın gösterileceği monitör
-Which tabs the open island has, and their keys	Açık adadaki sekmeler ve tuşları
 While something plays	Bir şey çalarken
 Wi-Fi	Wi-Fi
 Wi-Fi is off	Wi-Fi kapalı
@@ -598,7 +594,6 @@ Windows	Windows
 Windows Security	Windows Güvenliği
 Windows Update	Windows Update
 Windows asks for your permission once	Windows izninizi bir kez ister
-Windows asks once; Turanium then restarts	Windows bir kez sorar; ardından Turanium yeniden başlar
 Windows behind don't show through; music colours still do	Arkadaki pencereler görünmez; müzik renkleri yine görünür
 Windows blue	Windows mavisi
 Windows can't read that picture	Windows bu resmi okuyamıyor
@@ -792,3 +787,11 @@ Top right	Sağ üst
 Win+Alt+arrows	Win+Alt+oklar
 Window	Pencere
 Window keys	Pencere tuşları
+Meeting 15:30	Toplantı 15:30
+Hotspot	Erişim noktası
+Nearby	Yakındakiler
+More	Diğer
+Visible tabs	Görünür sekmeler
+Shortcuts	Kısayollar
+Visible tabs, shortcuts and widgets	Görünür sekmeler, kısayollar ve pencere öğeleri
+Click Set up and approve the administrator prompt once.	Kur’a tıklayıp bir kez yönetici onayı verin.

@@ -265,7 +265,6 @@ Muted apps	已静音的应用
 NET	网络
 Narrator	讲述人
 Nature	自然
-Nearby sharing	就近共享
 Needs Office or LibreOffice (free)	需要 Office 或 LibreOffice（免费）
 Needs a password: opening Windows' Wi-Fi list	需要密码：正在打开 Windows 的 WLAN 列表
 Network and internet	网络和 Internet
@@ -312,7 +311,6 @@ Notifications	通知
 Notifications aren't set up: {}. You can do it later in the Notifications tab.	通知未设置：{}。你可以稍后在“通知”标签页中设置。
 Notifications couldn't be set up: {}	无法设置通知：{}
 Notifications in the island	灵动岛中的通知
-Notifications need your permission	通知需要你的许可
 Notifications: not set up yet: see the Notifications tab	通知：尚未设置，请查看“通知”标签页
 Notifications: set up	通知：已设置
 Ocean	海洋
@@ -554,7 +552,6 @@ When nothing is playing	未播放时
 Where Turanium goes	Turanium 的安装位置
 Where things are kept, and the version	数据存放位置和版本
 Which monitor shows the island	在哪个显示器上显示灵动岛
-Which tabs the open island has, and their keys	灵动岛展开后的标签页及其快捷键
 While something plays	播放时
 Wi-Fi	WLAN
 Wi-Fi is off	WLAN 已关闭
@@ -563,7 +560,6 @@ Windows	Windows
 Windows Security	Windows 安全中心
 Windows Update	Windows 更新
 Windows asks for your permission once	Windows 会请求一次你的许可
-Windows asks once; Turanium then restarts	Windows 会询问一次，随后 Turanium 将重启
 Windows behind don't show through; music colours still do	后方窗口不会透出；音乐颜色仍会显示
 Windows can't read that picture	Windows 无法读取该图片
 Windows couldn't join {}	Windows 无法连接到 {}
@@ -667,7 +663,6 @@ Not connected	未连接
 Mono	黑白
 Quick settings button	快速设置按钮
 Never	从不
-Add a reminder, e.g. Meeting 15:30	添加提醒，例如：会议 15:30
 Volume, Wi-Fi and more in one click	一键调整音量、Wi-Fi 等
 Desktop PCs only	仅台式电脑
 Find an app	查找应用
@@ -792,3 +787,11 @@ Top right	右上角
 Win+Alt+arrows	Win+Alt+方向键
 Window	窗口
 Window keys	窗口快捷键
+Meeting 15:30	会议 15:30
+Hotspot	热点
+Nearby	就近共享
+More	更多
+Visible tabs	可见选项卡
+Shortcuts	快捷键
+Visible tabs, shortcuts and widgets	可见选项卡、快捷键和小组件
+Click Set up and approve the administrator prompt once.	点击“设置”，并以管理员身份批准一次。

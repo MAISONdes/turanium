@@ -23,7 +23,7 @@ use crate::ui::painter::{Align, Painter, TextStyle};
 use crate::{kept, log, tools};
 
 const HEAD: f32 = 26.0;
-const TILE_H: f32 = 81.0;
+const TILE_H: f32 = 79.0;
 /// Tiles are at least this wide; they share what is left.
 const TILE_MIN: f32 = 80.0;
 const GAP: f32 = 6.0;
@@ -252,9 +252,10 @@ impl ShelfPanel {
         }
         let st = TextStyle { size: 11.0, color: if gone { theme.subtext } else { theme.text }, align: Align::Center, ..TextStyle::default() };
         let words = if gone { tr("Not there now").into() } else { i.name() };
+        let words = short_name(words, |s| p.text_width(s, &st).ceil() <= r.w - 12.0);
         p.text(&words, RectF { x: r.x + 6.0, y: r.y + r.h - 24.0, w: r.w - 12.0, h: 18.0 }, &st);
         hits.push(HitRegion { rect: r, action: Action::Shelf(ShelfAction::Show(i.path.clone())), drag: false });
-        let x = RectF { x: r.x + r.w - 21.0, y: r.y + 1.0, w: 20.0, h: 20.0 };
+        let x = RectF { x: r.x + r.w - 25.0, y: r.y + 1.0, w: 24.0, h: 24.0 };
         p.icon(GLYPH_REMOVE, x, 8.0, theme.subtext);
         hits.push(HitRegion { rect: x, action: Action::Shelf(ShelfAction::Remove(i.path.clone())), drag: false });
     }
@@ -278,7 +279,7 @@ impl ShelfPanel {
         hits.extend(mine.into_iter().filter_map(|h| {
             let top = h.rect.y.max(r.y);
             let low = (h.rect.y + h.rect.h).min(r.y + r.h);
-            (low > top).then_some(HitRegion { rect: RectF { y: top, h: low - top, ..h.rect }, ..h })
+            (low - top >= 24.0).then_some(HitRegion { rect: RectF { y: top, h: low - top, ..h.rect }, ..h })
         }));
     }
 }
@@ -384,10 +385,52 @@ impl Panel for ShelfPanel {
     }
 }
 
+fn short_name(name: String, fits: impl Fn(&str) -> bool) -> String {
+    let Some((stem, ext)) = name.rsplit_once('.') else { return name };
+    if stem.is_empty() || ext.is_empty() || fits(&name) || !fits(&format!("….{ext}")) {
+        return name;
+    }
+    let ends: Vec<_> = stem.char_indices().map(|(i, _)| i).collect();
+    let n = ends.partition_point(|&i| fits(&format!("{}….{ext}", &stem[..i])));
+    format!("{}….{ext}", &stem[..ends[n.saturating_sub(1)]])
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::ui::painter::shot;
+
+    #[test]
+    fn two_rows_fit_and_long_names_keep_the_extension() {
+        assert_eq!(HEAD + 8.0 + TILE_H * 2.0 + GAP, 198.0);
+        assert_eq!(short_name("Örnek rapor.pdf".into(), |s| s.chars().count() <= 8), "Örn….pdf");
+    }
+
+    #[test]
+    fn names_without_an_extension_or_that_already_fit_are_left_alone() {
+        let fits = |s: &str| s.chars().count() <= 8;
+        assert_eq!(short_name("Project".into(), fits), "Project");
+        assert_eq!(short_name("a.txt".into(), fits), "a.txt");
+        assert_eq!(short_name(".gitignore".into(), fits), ".gitignore");
+        assert_eq!(short_name("very long folder name".into(), fits), "very long folder name");
+        assert_eq!(short_name("x.verylongextension".into(), fits), "x.verylongextension");
+    }
+
+    #[test]
+    fn the_remove_buttons_are_full_size_and_clear_of_each_other() {
+        shot::take("shelf-remove-targets", 496, 198, |p| {
+            let mut hits = Vec::new();
+            filled(p).draw(p, RectF { x: 0.0, y: 0.0, w: 496.0, h: 198.0 }, &mut hits);
+            let removes: Vec<RectF> = hits.iter().filter(|h| matches!(h.action, Action::Shelf(ShelfAction::Remove(_)))).map(|h| h.rect).collect();
+            assert!(!removes.is_empty());
+            for (i, a) in removes.iter().enumerate() {
+                assert!(a.w >= 24.0 && a.h >= 24.0, "{a:?}");
+                for b in &removes[i + 1..] {
+                    assert!(a.x + a.w <= b.x + 0.01 || b.x + b.w <= a.x + 0.01 || a.y + a.h <= b.y + 0.01 || b.y + b.h <= a.y + 0.01, "{a:?} overlaps {b:?}");
+                }
+            }
+        });
+    }
 
     #[test]
     fn what_is_dropped_is_there_again_next_time() {

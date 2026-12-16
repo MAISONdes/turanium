@@ -100,7 +100,7 @@ impl TabSlide {
 
 /// Draws tab icons centred in the top row (the active one bright with a dot
 /// under it) and returns the remaining area.
-pub fn draw_tabs(p: &mut Painter, full: RectF, order: &[PanelId], active: PanelId, marker: Option<Marker>, hits: &mut Vec<HitRegion>) -> RectF {
+pub fn draw_tabs(p: &mut Painter, full: RectF, order: &[PanelId], active: PanelId, marker: Option<Marker>, pointer: Option<(PanelId, bool)>, hits: &mut Vec<HitRegion>) -> RectF {
     let (mut x, step) = row(full, order.len());
     let y = full.y + (TAB_ROW_HEIGHT - TAB_SIZE) / 2.0 + 4.0;
     let theme = p.theme.clone();
@@ -109,14 +109,30 @@ pub fn draw_tabs(p: &mut Painter, full: RectF, order: &[PanelId], active: PanelI
         let r = RectF { x, y, w: step, h: TAB_SIZE };
         let selected = id == active;
         let disabled = id == PanelId::Notifications && !crate::setup::identity::ENABLED && !crate::notifications::listener::has_package_identity();
-        let color = if disabled {
+        let hot = pointer.is_some_and(|(tab, _)| tab == id);
+        if hot {
+            let Rgba(red, green, blue, _) = theme.text;
+            p.round_rect(r.inset(1.0), 8.0, Rgba(red, green, blue, 0x18));
+            if pointer == Some((id, true)) {
+                p.round_rect_stroke(r.inset(1.0), 8.0, 1.5, theme.subtext);
+            }
+        }
+        let color = if disabled && !selected && !hot {
             Rgba(theme.subtext.0, theme.subtext.1, theme.subtext.2, theme.subtext.3 / 2)
-        } else if selected {
+        } else if selected || hot {
             theme.text
         } else {
             theme.subtext
         };
-        p.icon(id.glyph(), RectF { h: TAB_SIZE - 6.0, ..r }, 15.0, color);
+        if id == PanelId::Controls {
+            let cx = r.x + r.w / 2.0;
+            for (dy, dx) in [(8.0, -3.0), (13.0, 3.0), (18.0, -2.0)] {
+                p.round_rect(RectF { x: cx - 7.0, y: r.y + dy - 0.7, w: 14.0, h: 1.4 }, 0.7, color);
+                p.circle(cx + dx, r.y + dy, 2.0, color);
+            }
+        } else {
+            p.icon(id.glyph(), RectF { h: TAB_SIZE - 6.0, ..r }, 15.0, color);
+        }
         if selected {
             let dot = marker.unwrap_or_else(|| Marker::resting(index));
             let center = left + (dot.slot + 0.5) * step;
@@ -129,6 +145,21 @@ pub fn draw_tabs(p: &mut Painter, full: RectF, order: &[PanelId], active: PanelI
     }
     // The same room at the sides and below (#22).
     RectF { x: full.x + PANEL_INSET, y: full.y + TAB_ROW_HEIGHT + 6.0, w: full.w - 2.0 * PANEL_INSET, h: full.h - TAB_ROW_HEIGHT - 6.0 - PANEL_INSET }
+}
+
+fn tip_rect(full: RectF, tab: RectF, width: f32) -> RectF {
+    let w = (width.ceil() + 18.0).min(full.w - 16.0);
+    let x = (tab.x + (tab.w - w) / 2.0).clamp(full.x + 8.0, full.x + full.w - w - 8.0);
+    RectF { x: x.round(), y: tab.y + tab.h + 1.0, w, h: 24.0 }
+}
+
+pub fn draw_tab_name(p: &mut Painter, full: RectF, id: PanelId, hits: &[HitRegion]) {
+    let Some(tab) = hits.iter().find(|h| h.action == Action::SelectTab(id)) else { return };
+    let name = tr(id.title());
+    let st = TextStyle { size: 12.0, weight: 600, color: Rgba(255, 255, 255, 255), align: Align::Center, ..TextStyle::default() };
+    let r = tip_rect(full, tab.rect, p.text_width(name, &st));
+    p.round_rect(r, 8.0, INK);
+    p.text(name, r, &st);
 }
 
 /// One wheel notch (Windows' WHEEL_DELTA).
@@ -164,6 +195,38 @@ pub fn step_tab(active: usize, count: usize, step: i32) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hovering_a_tab_changes_how_it_looks_but_not_where_it_can_be_pressed() {
+        crate::ui::painter::shot::take("tabs-hover", 496, 260, |p| {
+            let order = crate::panels::panel_order(&crate::config::Config::default().panels);
+            let full = RectF { w: 496.0, h: 260.0, ..RectF::default() };
+            let (mut plain, mut hot, mut dragged) = (Vec::new(), Vec::new(), Vec::new());
+            let a = draw_tabs(p, full, &order, order[0], None, None, &mut plain);
+            let b = draw_tabs(p, full, &order, order[0], None, Some((order[3], false)), &mut hot);
+            draw_tabs(p, full, &order, order[0], None, Some((order[3], true)), &mut dragged);
+            assert_eq!((a.x, a.y, a.w, a.h), (b.x, b.y, b.w, b.h));
+            let rects = |v: &[HitRegion]| v.iter().map(|h| (h.rect.x, h.rect.y, h.rect.w, h.rect.h)).collect::<Vec<_>>();
+            assert_eq!(rects(&plain), rects(&hot));
+            assert_eq!(rects(&plain), rects(&dragged));
+            assert!(plain.iter().all(|h| h.rect.w >= 24.0), "every tab keeps a 24 DIP wide target");
+            let tabs = rects(&plain);
+            for pair in tabs.windows(2) {
+                assert!(pair[0].0 + pair[0].2 <= pair[1].0 + 0.01, "tab targets overlap");
+            }
+        });
+    }
+
+    #[test]
+    fn the_end_tabs_keep_their_names_inside_the_narrow_island() {
+        let full = RectF { w: 496.0, h: 260.0, ..RectF::default() };
+        let (left, step) = row(full, 15);
+        assert!(step >= 24.0);
+        for i in [0, 14] {
+            let r = tip_rect(full, RectF { x: left + i as f32 * step, w: step, h: TAB_SIZE, ..full }, 180.0);
+            assert!(r.x >= 8.0 && r.x + r.w <= full.w - 8.0);
+        }
+    }
 
     #[test]
     fn the_marker_stretches_then_returns_to_rest() {

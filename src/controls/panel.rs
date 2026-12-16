@@ -309,7 +309,7 @@ const FOOT_H: f32 = 22.0;
 /// The button under an empty page's text.
 const HELP_W: f32 = 120.0;
 const HELP_H: f32 = 28.0;
-const DOTS_W: f32 = 14.0;
+const DOTS_W: f32 = 24.0;
 const ROW_H: f32 = 28.0;
 /// An app's row in the apps list: its name over its slider.
 const APP_ROW_H: f32 = 38.0;
@@ -319,6 +319,11 @@ const DETAIL_ROW_H: f32 = 42.0;
 const HEAD_H: f32 = 30.0;
 const WHEEL_STEP: f32 = 42.0;
 const DANGER: Rgba = Rgba(0xFF, 0x45, 0x3A, 0xFF);
+
+fn page_target(r: RectF, i: usize, count: usize) -> RectF {
+    let top = r.y + (r.h - count as f32 * DOTS_W) / 2.0;
+    RectF { x: r.x + r.w - DOTS_W, y: top + i as f32 * DOTS_W, w: DOTS_W, h: DOTS_W }
+}
 const ON_ICON: Rgba = Rgba(0x10, 0x10, 0x12, 0xFF);
 const GLYPH_MUTE: char = '\u{E74F}';
 const GLYPH_VOLUME: [char; 4] = ['\u{E992}', '\u{E993}', '\u{E994}', '\u{E995}'];
@@ -392,8 +397,8 @@ pub fn tiles(st: &ControlsState) -> Vec<TileSpec> {
         t(TileId::NightLight, '\u{E708}', tr("Night light"), switch(st.night_light), TileKind::Switch),
         // E793 is Segoe Fluent's Contrast glyph (half dark, half light).
         t(TileId::Theme, '\u{E793}', tr("Dark mode"), switch(st.dark_mode), TileKind::Switch),
-        t(TileId::Hotspot, '\u{E704}', tr("Mobile hotspot"), switch(st.hotspot), TileKind::Switch),
-        t(TileId::Nearby, '\u{E72D}', tr("Nearby sharing"), switch(st.nearby), TileKind::Switch),
+        t(TileId::Hotspot, '\u{E704}', tr("Hotspot"), switch(st.hotspot), TileKind::Switch),
+        t(TileId::Nearby, '\u{E72D}', tr("Nearby"), switch(st.nearby), TileKind::Switch),
         t(TileId::Cast, '\u{EC15}', tr("Cast"), TileState::Off, TileKind::Open(true)),
         t(TileId::Project, '\u{EBC6}', tr("Project"), TileState::Off, TileKind::Open(true)),
         t(TileId::Mic, if st.mic_muted == Some(true) { '\u{EC54}' } else { '\u{E720}' }, tr("Microphone"), mic, TileKind::Switch),
@@ -833,13 +838,10 @@ impl ControlsPanel {
         }
         if n_pages > 1 {
             let theme = p.theme.clone();
-            let cx = r.x + r.w - DOTS_W / 2.0 + 2.0;
-            let top = r.y + r.h / 2.0 - (n_pages as f32 * 14.0) / 2.0;
             for i in 0..n_pages {
-                let cy = top + i as f32 * 14.0 + 7.0;
-                let c = if i == page { theme.text } else { fade(theme.subtext, 0x66) };
-                p.circle(cx, cy, if i == page { 3.5 } else { 3.0 }, c);
-                let hit = RectF { x: cx - 7.0, y: cy - 7.0, w: 14.0, h: 14.0 };
+                let hit = page_target(r, i, n_pages);
+                let c = if i == page { theme.text } else { theme.subtext };
+                p.circle(hit.x + DOTS_W / 2.0, hit.y + DOTS_W / 2.0, if i == page { 3.5 } else { 3.0 }, c);
                 hits.push(HitRegion { rect: hit, action: Action::Ctl(CtlAction::Page(i)), drag: false });
             }
         }
@@ -1192,6 +1194,14 @@ impl Panel for ControlsPanel {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn page_targets_touch_without_overlapping() {
+        let r = RectF { w: 250.0, h: 150.0, ..RectF::default() };
+        let a = page_target(r, 0, 3);
+        assert_eq!((a.w, a.h, a.x + a.w), (24.0, 24.0, r.w));
+        assert_eq!(a.y + a.h, page_target(r, 1, 3).y);
+    }
+
     #[test]
     fn quick_tiles_stay_compact_however_tall_the_island_is() {
         // #57: short, wide buttons like Windows' quick settings, centred.

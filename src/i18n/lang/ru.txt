@@ -265,7 +265,6 @@ Muted apps	Заглушенные приложения
 NET	СЕТЬ
 Narrator	Экранный диктор
 Nature	Природа
-Nearby sharing	Обмен с устройствами поблизости
 Needs Office or LibreOffice (free)	Нужен Office или LibreOffice (бесплатно)
 Needs a password: opening Windows' Wi-Fi list	Нужен пароль: открываем список Wi-Fi Windows
 Network and internet	Сеть и Интернет
@@ -312,7 +311,6 @@ Notifications	Уведомления
 Notifications aren't set up: {}. You can do it later in the Notifications tab.	Уведомления не настроены: {}. Это можно сделать позже на вкладке «Уведомления».
 Notifications couldn't be set up: {}	Не удалось настроить уведомления: {}
 Notifications in the island	Уведомления на острове
-Notifications need your permission	Для уведомлений нужно ваше разрешение
 Notifications: not set up yet: see the Notifications tab	Уведомления: еще не настроены, см. вкладку «Уведомления»
 Notifications: set up	Уведомления: настроены
 Ocean	Океан
@@ -554,7 +552,6 @@ When nothing is playing	Когда ничего не играет
 Where Turanium goes	Куда установить Turanium
 Where things are kept, and the version	Где хранятся данные, и версия
 Which monitor shows the island	На каком мониторе показывать остров
-Which tabs the open island has, and their keys	Какие вкладки есть у открытого острова и их клавиши
 While something plays	Во время воспроизведения
 Wi-Fi	Wi-Fi
 Wi-Fi is off	Wi-Fi выключен
@@ -563,7 +560,6 @@ Windows	Windows
 Windows Security	Безопасность Windows
 Windows Update	Центр обновления Windows
 Windows asks for your permission once	Windows запросит разрешение один раз
-Windows asks once; Turanium then restarts	Windows спросит один раз, затем Turanium перезапустится
 Windows behind don't show through; music colours still do	Окна позади не просвечивают, а цвета музыки — да
 Windows can't read that picture	Windows не удается прочитать это изображение
 Windows couldn't join {}	Windows не удалось подключиться к {}
@@ -667,7 +663,6 @@ Not connected	Нет подключения
 Mono	Серый
 Quick settings button	Кнопка быстрых настроек
 Never	Никогда
-Add a reminder, e.g. Meeting 15:30	Добавьте напоминание, например: Встреча 15:30
 Volume, Wi-Fi and more in one click	Громкость, Wi-Fi и другое в один щелчок
 Desktop PCs only	Только настольные ПК
 Find an app	Найти приложение
@@ -792,3 +787,11 @@ Top right	Сверху справа
 Win+Alt+arrows	Win+Alt+стрелки
 Window	Окно
 Window keys	Клавиши окон
+Meeting 15:30	Встреча 15:30
+Hotspot	Хот-спот
+Nearby	Поблизости
+More	Ещё
+Visible tabs	Видимые вкладки
+Shortcuts	Сочетания клавиш
+Visible tabs, shortcuts and widgets	Видимые вкладки, сочетания клавиш и виджеты
+Click Set up and approve the administrator prompt once.	Нажмите «Настроить» и один раз подтвердите права администратора.

@@ -31,7 +31,7 @@ pub const SPEED_LEN_V: f32 = 34.0;
 /// The speed on its own, with the network icon turned off.
 pub const SPEED_ALONE_LEN: f32 = 52.0;
 /// The strip that shows the desktop, at the very end.
-pub const DESKTOP_W: f32 = 16.0;
+pub const DESKTOP_W: f32 = 24.0;
 
 /// Where everything on one dock goes (DIPs, from the dock's corner).
 #[derive(Clone, Debug, PartialEq, Default)]
@@ -226,6 +226,8 @@ mod tests {
         let without = layout_dock(48.0, 1536.0, false, all, BUTTON_W);
         let with = layout_dock(48.0, 1536.0, false, Contents { desktop: true, ..all }, BUTTON_W);
         let d = with.desktop.expect("the strip");
+        assert_eq!(DESKTOP_W, 24.0);
+        assert_eq!(with.clock, without.clock);
         assert_eq!(with.len, without.len + DESKTOP_W);
         assert_eq!((d.x, d.w, d.h), (with.len - DOCK_PAD - DESKTOP_W, DESKTOP_W, 48.0));
         assert_eq!(without.desktop, None);

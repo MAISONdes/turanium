@@ -265,7 +265,6 @@ Muted apps	Aplicaciones silenciadas
 NET	RED
 Narrator	Narrador
 Nature	Naturaleza
-Nearby sharing	Uso compartido en proximidad
 Needs Office or LibreOffice (free)	Necesita Office o LibreOffice (gratis)
 Needs a password: opening Windows' Wi-Fi list	Requiere contraseña: abriendo la lista Wi-Fi de Windows
 Network and internet	Red e Internet
@@ -312,7 +311,6 @@ Notifications	Notificaciones
 Notifications aren't set up: {}. You can do it later in the Notifications tab.	Las notificaciones no están configuradas: {}. Puedes hacerlo más tarde en la pestaña Notificaciones.
 Notifications couldn't be set up: {}	No se pudieron configurar las notificaciones: {}
 Notifications in the island	Notificaciones en la isla
-Notifications need your permission	Las notificaciones necesitan tu permiso
 Notifications: not set up yet: see the Notifications tab	Notificaciones: aún sin configurar: consulta la pestaña Notificaciones
 Notifications: set up	Notificaciones: configuradas
 Ocean	Océano
@@ -554,7 +552,6 @@ When nothing is playing	Cuando no suena nada
 Where Turanium goes	Dónde se instala Turanium
 Where things are kept, and the version	Dónde se guardan las cosas y la versión
 Which monitor shows the island	Qué monitor muestra la isla
-Which tabs the open island has, and their keys	Qué pestañas tiene la isla abierta y sus teclas
 While something plays	Mientras suena algo
 Wi-Fi	Wi-Fi
 Wi-Fi is off	Wi-Fi está desactivado
@@ -563,7 +560,6 @@ Windows	Windows
 Windows Security	Seguridad de Windows
 Windows Update	Windows Update
 Windows asks for your permission once	Windows te pide permiso una vez
-Windows asks once; Turanium then restarts	Windows pregunta una vez; luego Turanium se reinicia
 Windows behind don't show through; music colours still do	Las ventanas de detrás no se transparentan; los colores de la música sí
 Windows can't read that picture	Windows no puede leer esa imagen
 Windows couldn't join {}	Windows no pudo conectarse a {}
@@ -667,7 +663,6 @@ Not connected	Sin conexión
 Mono	Gris
 Quick settings button	Botón de configuración rápida
 Never	Nunca
-Add a reminder, e.g. Meeting 15:30	Añade un recordatorio, p. ej. Reunión 15:30
 Volume, Wi-Fi and more in one click	Volumen, Wi-Fi y más en un clic
 Desktop PCs only	Solo PC de escritorio
 Find an app	Buscar una app
@@ -792,3 +787,11 @@ Top right	Arriba derecha
 Win+Alt+arrows	Win+Alt+flechas
 Window	Ventana
 Window keys	Teclas de ventana
+Meeting 15:30	Reunión 15:30
+Hotspot	Zona Wi-Fi
+Nearby	Cercanía
+More	Más
+Visible tabs	Pestañas visibles
+Shortcuts	Atajos
+Visible tabs, shortcuts and widgets	Pestañas visibles, atajos y widgets
+Click Set up and approve the administrator prompt once.	Pulsa Configurar y confirma una vez como administrador.

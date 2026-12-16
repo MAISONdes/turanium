@@ -35,8 +35,8 @@ pub const MIB: u64 = 1024 * 1024;
 const HISTORY: usize = 60;
 const TILE_H: f32 = 58.0;
 const GAP: f32 = 6.0;
-const LIST_HEAD_H: f32 = 18.0;
-const ROW_H: f32 = 21.0;
+const LIST_HEAD_H: f32 = 24.0;
+const ROW_H: f32 = 26.0;
 const ICON: f32 = 16.0;
 /// Rates below this scale as if they were this (keeps idle sparklines flat).
 const RATE_FLOOR: f32 = 256.0 * 1024.0;
@@ -367,12 +367,12 @@ impl TaskPanel {
         match &self.end {
             EndState::Confirm { .. } => {
                 let b = main(fit(p, tr("End"), 48.0));
-                pill(p, b, tr("End"), C_DANGER, Rgba(0xFF, 0xFF, 0xFF, 0xFF));
+                pill(p, b, tr("End"), C_DANGER, Rgba(0x10, 0x10, 0x12, 0xFF));
                 hits.push(HitRegion { rect: b, action: Action::Task(TaskAction::ConfirmEnd), drag: false });
             }
             EndState::OfferForce { .. } => {
                 let b = main(fit(p, tr("Force end"), 78.0));
-                pill(p, b, tr("Force end"), C_DANGER, Rgba(0xFF, 0xFF, 0xFF, 0xFF));
+                pill(p, b, tr("Force end"), C_DANGER, Rgba(0x10, 0x10, 0x12, 0xFF));
                 hits.push(HitRegion { rect: b, action: Action::Task(TaskAction::ForceEnd), drag: false });
             }
             _ => {
@@ -570,8 +570,17 @@ mod tests {
     }
 
     #[test]
+    fn scrolling_reaches_the_last_app_with_full_size_buttons() {
+        let n = rows_that_fit(198.0 - TILE_H - GAP - LIST_HEAD_H - 2.0, 12);
+        assert_eq!(n, 4);
+        let first = (0..12).fold(0, |first, _| scroll_rows(first, -120, 12, n));
+        assert_eq!(first + n, 12);
+        assert_eq!(ROW_H - 2.0, 24.0);
+    }
+
+    #[test]
     fn rows_fit_the_space_and_respect_the_cap() {
-        assert_eq!(rows_that_fit(126.0, 8), 6);
+        assert_eq!(rows_that_fit(126.0, 8), 4);
         assert_eq!(rows_that_fit(126.0, 3), 3);
         assert_eq!(rows_that_fit(10.0, 8), 0);
     }

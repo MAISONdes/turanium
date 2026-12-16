@@ -51,6 +51,7 @@ pub enum WallAction {
     Section(Section),
     Choose(Pick),
     ToggleDaily,
+    More,
     Retry,
 }
 
@@ -102,6 +103,7 @@ pub struct WallPanel {
     section: Section,
     /// Chosen by a click, so opening the tab keeps to it.
     section_picked: bool,
+    more: bool,
     thumbs: HashMap<Pick, ID2D1Bitmap1>,
     current: Option<Pick>,
     changes: Changes,
@@ -134,13 +136,16 @@ fn cards(pictures: &[Picture]) -> Vec<Pick> {
     out
 }
 
-/// The chips' padding and text size, so that `n` of them with `text` of names
-/// in all (at `CHIP_TEXT`) fit into `room`.
-fn chip_fit(text: f32, n: usize, room: f32) -> (f32, f32) {
-    let n = n as f32;
-    let free = room - n * CHIP_GAP;
-    let pad = ((free - text) / (2.0 * n)).clamp(CHIP_PAD_MIN, CHIP_PAD);
-    (pad, CHIP_TEXT * ((free - 2.0 * n * pad) / text).clamp(0.5, 1.0))
+/// Reserve the current section and More before fitting other sections.
+fn visible_chips(widths: &[f32], selected: usize, more: f32, room: f32) -> Vec<usize> {
+    let overflow = widths.iter().sum::<f32>() > room;
+    let mut left = room - widths[selected] - if overflow { more } else { 0.0 };
+    (0..widths.len()).filter(|&i| {
+        if i == selected || !overflow { return true }
+        if widths[i] > left { return false }
+        left -= widths[i];
+        true
+    }).collect()
 }
 
 /// Where card `i` goes: down a column, then on to the next.
@@ -175,7 +180,7 @@ impl WallPanel {
     }
 
     /// The chips on the left, the section's switch on the right.
-    fn draw_head(&self, p: &mut Painter, r: RectF, theme: &Theme, hits: &mut Vec<HitRegion>) {
+    fn draw_head(&self, p: &mut Painter, r: RectF, theme: &Theme, hits: &mut Vec<HitRegion>) -> bool {
         let (sw, sh) = SWITCH;
         let on = self.daily == Some(self.section);
         let track = RectF { x: r.x + r.w - sw, y: r.y + (r.h - sh) / 2.0, w: sw, h: sh };
@@ -192,14 +197,22 @@ impl WallPanel {
         hits.push(HitRegion { rect: both, action: Action::Wall(WallAction::ToggleDaily), drag: false });
 
         let st = TextStyle { size: CHIP_TEXT, weight: 600, align: Align::Center, ..TextStyle::default() };
-        // A little more than measured: each width is rounded up below.
-        let names: f32 = SECTIONS.iter().map(|(_, _, name)| p.text_width(tr(name), &st) + 1.0).sum();
-        let (pad, size) = chip_fit(names, SECTIONS.len(), words.x - r.x);
-        let st = TextStyle { size, ..st };
+        let room = words.x - r.x;
+        let names = SECTIONS.map(|(_, _, key)| tr(key));
+        let text = names.map(|name| p.text_width(name, &st).ceil());
+        let pad = ((room - text.iter().sum::<f32>()) / names.len() as f32 - CHIP_GAP) / 2.0;
+        let st = TextStyle { size: if pad < CHIP_PAD_MIN { 11.0 } else { CHIP_TEXT }, ..st };
+        let pad = pad.clamp(CHIP_PAD_MIN, CHIP_PAD);
+        let width = |name| (p.text_width(name, &st).ceil() + pad * 2.0).max(24.0) + CHIP_GAP;
+        let widths = names.map(width);
+        let more = width(tr("More")) + 6.0;
+        let selected = SECTIONS.iter().position(|s| s.0 == self.section).unwrap_or(0);
+        let visible = visible_chips(&widths, selected, more, room);
         let mut x = r.x;
-        for (section, _, name) in SECTIONS {
-            let name = tr(name);
-            let w = p.text_width(name, &st).ceil() + 2.0 * pad;
+        for &i in &visible {
+            let section = SECTIONS[i].0;
+            let name = names[i];
+            let w = widths[i] - CHIP_GAP;
             let chip = RectF { x, y: r.y + (r.h - CHIP_H) / 2.0, w, h: CHIP_H };
             let here = section == self.section;
             if here {
@@ -212,6 +225,12 @@ impl WallPanel {
             hits.push(HitRegion { rect: RectF { w: w + CHIP_GAP, y: r.y, h: r.h, ..chip }, action: Action::Wall(WallAction::Section(section)), drag: false });
             x += w + CHIP_GAP;
         }
+        if visible.len() == names.len() { return false }
+        let button = RectF { x, w: more, ..r };
+        p.round_rect(button.inset(2.0), 10.0, Rgba(theme.text.0, theme.text.1, theme.text.2, 0x20));
+        p.text(tr("More"), button, &TextStyle { color: theme.text, ..st });
+        hits.push(HitRegion { rect: button, action: Action::Wall(WallAction::More), drag: false });
+        self.more
     }
 
     /// What went wrong, over the cards' lower edge.
@@ -382,13 +401,27 @@ impl Panel for WallPanel {
     fn on_close(&mut self, _ctx: &mut Ctx) {
         // The pictures are read again when next opened.
         self.open = false;
+        self.more = false;
         self.thumbs = HashMap::new();
     }
 
     fn draw(&mut self, p: &mut Painter, area: RectF, hits: &mut Vec<HitRegion>) {
         let theme = p.theme.clone();
-        self.draw_head(p, RectF { h: HEAD_H, y: area.y - 4.0, ..area }, &theme, hits);
+        let menu = self.draw_head(p, RectF { h: HEAD_H, y: area.y - 4.0, ..area }, &theme, hits);
         let strip = RectF { y: area.y + HEAD_H, h: area.h - HEAD_H, ..area };
+        if menu {
+            let w = strip.w / 3.0;
+            let h = (strip.h / 3.0).min(44.0);
+            for (i, (section, _, key)) in SECTIONS.into_iter().enumerate() {
+                let rect = RectF { x: strip.x + (i % 3) as f32 * w, y: strip.y + (i / 3) as f32 * h, w, h };
+                let alpha = if section == self.section { 0x28 } else { 0x12 };
+                p.round_rect(rect.inset(2.0), RADIUS, Rgba(theme.text.0, theme.text.1, theme.text.2, alpha));
+                p.text(tr(key), rect, &TextStyle { size: 12.0, color: theme.text, align: Align::Center, ..TextStyle::default() });
+                hits.push(HitRegion { rect, action: Action::Wall(WallAction::Section(section)), drag: false });
+            }
+            return;
+        }
+        self.more = false;
         let shelf = self.shelf();
         if shelf.pictures.is_empty() {
             self.draw_empty(p, strip, &theme, hits);
@@ -417,9 +450,11 @@ impl Panel for WallPanel {
     fn on_action(&mut self, a: &Action, ctx: &mut Ctx) -> bool {
         let Action::Wall(a) = a else { return false };
         match a {
+            WallAction::More => self.more = !self.more,
             WallAction::Section(s) => {
+                let menu = std::mem::take(&mut self.more);
                 if *s == self.section {
-                    return false;
+                    return menu;
                 }
                 self.section = *s;
                 self.section_picked = true;
@@ -461,6 +496,7 @@ impl Panel for WallPanel {
     }
 
     fn on_wheel(&mut self, delta: i32) -> bool {
+        if self.more { return true }
         self.shelf().scroll -= delta as f32 / 120.0 * WHEEL_STEP;
         true
     }
@@ -548,6 +584,32 @@ mod tests {
     }
 
     #[test]
+    fn the_last_section_stays_visible_when_the_others_overflow() {
+        assert_eq!(visible_chips(&[80.0; 9], 8, 40.0, 280.0), [0, 1, 8]);
+    }
+
+    #[test]
+    fn the_more_button_and_its_menu_stay_inside_and_reach_every_section() {
+        let (w, h) = (300.0, 198.0);
+        let mut hits = Vec::new();
+        let mut panel = WallPanel::new();
+        panel.more = true;
+        crate::ui::painter::shot::take("wall-more-menu", w as u32, h as u32, |p| panel.draw(p, RectF { x: 0.0, y: 4.0, w, h }, &mut hits));
+        let daily = hits.iter().find(|h| h.action == Action::Wall(WallAction::ToggleDaily)).unwrap().rect;
+        let more = hits.iter().find(|h| h.action == Action::Wall(WallAction::More)).expect("the button").rect;
+        assert!(more.x + more.w <= daily.x, "More runs into the switch");
+        let cells: Vec<RectF> = hits.iter().filter(|h| matches!(h.action, Action::Wall(WallAction::Section(_))) && h.rect.y >= HEAD_H).map(|h| h.rect).collect();
+        assert_eq!(cells.len(), SECTIONS.len(), "the menu lists every section");
+        for (i, a) in cells.iter().enumerate() {
+            assert!(a.w >= 24.0 && a.h >= 24.0 && a.x >= 0.0 && a.x + a.w <= w + 0.01 && a.y + a.h <= h + 4.0 + 0.01, "{a:?}");
+            for b in &cells[i + 1..] {
+                let apart = a.x + a.w <= b.x + 0.01 || b.x + b.w <= a.x + 0.01 || a.y + a.h <= b.y + 0.01 || b.y + b.h <= a.y + 0.01;
+                assert!(apart, "{a:?} overlaps {b:?}");
+            }
+        }
+    }
+
+    #[test]
     fn the_sections_stay_clear_of_the_switch_at_any_width() {
         // The narrowest island in Settings, the usual one, a wide one.
         for w in [464.0, 504.0, 528.0, 760.0] {
@@ -558,7 +620,9 @@ mod tests {
             });
             let daily = hits.iter().find(|h| h.action == Action::Wall(WallAction::ToggleDaily)).unwrap().rect;
             let sections: Vec<RectF> = hits.iter().filter(|h| matches!(h.action, Action::Wall(WallAction::Section(_)))).map(|h| h.rect).collect();
-            assert_eq!(sections.len(), SECTIONS.len());
+            assert!(hits.iter().any(|h| h.action == Action::Wall(WallAction::Section(Section::default()))));
+            assert_eq!(sections.len() < SECTIONS.len(), hits.iter().any(|h| h.action == Action::Wall(WallAction::More)));
+            assert!(hits.iter().all(|h| h.rect.w >= 24.0 && h.rect.h >= 24.0));
             assert!(sections.iter().all(|r| r.x + r.w <= daily.x), "{w}: {} > {}", sections.last().unwrap().x + sections.last().unwrap().w, daily.x);
         }
     }

@@ -43,6 +43,18 @@ fn tile(i: usize, n: usize, area: RectF) -> RectF {
     RectF { x: area.x + (i % cols) as f32 * (w + GAP), y: area.y + (i / cols) as f32 * (h + GAP), w, h }
 }
 
+fn label_lines(name: &str, fits: impl Fn(&str) -> bool) -> (&str, Option<&str>) {
+    if !fits(name) {
+        let split = name.char_indices().skip(1)
+            .filter(|(_, c)| c.is_whitespace() || c.is_uppercase())
+            .map(|(i, _)| (name[..i].trim_end(), name[i..].trim_start()))
+            .filter(|(a, b)| !a.is_empty() && !b.is_empty() && fits(a) && fits(b))
+            .min_by_key(|(a, b)| a.len().abs_diff(b.len()));
+        if let Some((a, b)) = split { return (a, Some(b)) }
+    }
+    (name, None)
+}
+
 impl Panel for AiPanel {
     fn id(&self) -> PanelId {
         PanelId::Ai
@@ -64,8 +76,12 @@ impl Panel for AiPanel {
         for (i, t) in self.tiles.iter().enumerate() {
             let r = tile(i, n, area);
             p.round_rect(r, RADIUS, Rgba(theme.text.0, theme.text.1, theme.text.2, TILE_ALPHA));
-            let y = r.y + (r.h - LOGO - SPACE - LABEL_H) / 2.0;
-            let logo = RectF { x: r.x + (r.w - LOGO) / 2.0, y, w: LOGO, h: LOGO };
+            let (first, second) = label_lines(&t.name, |s| p.text_width(s, &name).ceil() <= r.w);
+            let labels = if second.is_some() { 2.0 * LABEL_H } else { LABEL_H };
+            let space = SPACE.min((r.h - labels - LOGO).max(2.0));
+            let side = LOGO.min(r.h - labels - space);
+            let y = r.y + (r.h - side - space - labels) / 2.0;
+            let logo = RectF { x: r.x + (r.w - side) / 2.0, y, w: side, h: side };
             match &t.face {
                 Face::Brand(b) => self.brands.draw(p, *b, logo),
                 Face::App(source) => match crate::ui::app_icons::get(source) {
@@ -74,7 +90,11 @@ impl Panel for AiPanel {
                 },
                 Face::Site => p.icon(GLYPH_SITE, logo, 22.0, theme.text),
             }
-            p.text(&t.name, RectF { y: y + LOGO + SPACE, h: LABEL_H, ..r }, &name);
+            let line = RectF { y: y + side + space, h: LABEL_H, ..r };
+            p.text(first, line, &name);
+            if let Some(second) = second {
+                p.text(second, RectF { y: line.y + LABEL_H, ..line }, &name);
+            }
             hits.push(HitRegion { rect: r, action: Action::Ai(i), drag: false });
         }
     }
@@ -103,6 +123,18 @@ mod tests {
     use super::*;
 
     #[test]
+    fn long_brands_break_between_words() {
+        assert_eq!(label_lines("NotebookLM", |s| s.len() <= 8), ("Notebook", Some("LM")));
+        assert_eq!(label_lines("HuggingChat", |s| s.len() <= 8), ("Hugging", Some("Chat")));
+    }
+
+    #[test]
+    fn a_name_that_fits_or_has_no_word_break_stays_on_one_line() {
+        assert_eq!(label_lines("Claude", |s| s.len() <= 8), ("Claude", None));
+        assert_eq!(label_lines("Perplexity", |s| s.len() <= 8), ("Perplexity", None));
+    }
+
+    #[test]
     fn every_assistant_has_a_tile_of_its_own_with_room_for_its_name() {
         let area = RectF { x: 0.0, y: 0.0, w: 528.0, h: 202.0 };
         let mut hits = Vec::new();
@@ -110,7 +142,12 @@ mod tests {
             AiPanel::default().draw(p, area, &mut hits);
             let st = TextStyle { size: 11.0, weight: 600, ..TextStyle::default() };
             for l in &super::super::LINKS {
-                assert!(p.text_width(l.name, &st) <= tile(0, super::super::LINKS.len(), area).w, "{}", l.name);
+                for w in [464.0, 504.0, 528.0] {
+                    let width = tile(0, super::super::LINKS.len(), RectF { w, ..area }).w;
+                    let fits = |s: &str| p.text_width(s, &st).ceil() <= width;
+                    let (first, second) = label_lines(l.name, fits);
+                    assert!(fits(first) && second.is_none_or(fits), "{} at {w}", l.name);
+                }
                 assert!(l.url.starts_with("https://"));
             }
         });

@@ -265,7 +265,6 @@ Muted apps	ミュートしたアプリ
 NET	ネット
 Narrator	ナレーター
 Nature	自然
-Nearby sharing	近距離共有
 Needs Office or LibreOffice (free)	Office または LibreOffice（無料）が必要です
 Needs a password: opening Windows' Wi-Fi list	パスワードが必要です：Windows の Wi-Fi 一覧を開きます
 Network and internet	ネットワークとインターネット
@@ -312,7 +311,6 @@ Notifications	通知
 Notifications aren't set up: {}. You can do it later in the Notifications tab.	通知は設定されていません：{}。後で通知タブから設定できます。
 Notifications couldn't be set up: {}	通知を設定できませんでした：{}
 Notifications in the island	アイランドの通知
-Notifications need your permission	通知には許可が必要です
 Notifications: not set up yet: see the Notifications tab	通知：未設定です。通知タブを確認してください
 Notifications: set up	通知：設定済み
 Ocean	オーシャン
@@ -554,7 +552,6 @@ When nothing is playing	何も再生していないとき
 Where Turanium goes	Turanium のインストール先
 Where things are kept, and the version	データの保存場所とバージョン
 Which monitor shows the island	アイランドを表示するモニター
-Which tabs the open island has, and their keys	開いたアイランドのタブとそのキー
 While something plays	再生中
 Wi-Fi	Wi-Fi
 Wi-Fi is off	Wi-Fi はオフです
@@ -563,7 +560,6 @@ Windows	Windows
 Windows Security	Windows セキュリティ
 Windows Update	Windows Update
 Windows asks for your permission once	Windows から一度だけ許可を求められます
-Windows asks once; Turanium then restarts	Windows で一度確認された後、Turanium が再起動します
 Windows behind don't show through; music colours still do	背後のウィンドウは透けません。音楽の色は表示されます
 Windows can't read that picture	Windows でその画像を読み取れません
 Windows couldn't join {}	Windows は {} に接続できませんでした
@@ -667,7 +663,6 @@ Not connected	接続されていません
 Mono	モノクロ
 Quick settings button	クイック設定ボタン
 Never	表示しない
-Add a reminder, e.g. Meeting 15:30	リマインダーを追加 (例: 会議 15:30)
 Volume, Wi-Fi and more in one click	音量、Wi-Fi などをワンクリックで
 Desktop PCs only	デスクトップ PC のみ
 Find an app	アプリを検索
@@ -792,3 +787,11 @@ Top right	右上
 Win+Alt+arrows	Win+Alt+矢印キー
 Window	ウィンドウ
 Window keys	ウィンドウキー
+Meeting 15:30	会議 15:30
+Hotspot	テザリング
+Nearby	近距離共有
+More	その他
+Visible tabs	表示するタブ
+Shortcuts	ショートカット
+Visible tabs, shortcuts and widgets	表示するタブ、ショートカット、ウィジェット
+Click Set up and approve the administrator prompt once.	「設定する」を押し、管理者として一度だけ承認してください。

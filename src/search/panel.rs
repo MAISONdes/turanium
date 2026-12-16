@@ -39,7 +39,7 @@ const FIELD_H: f32 = 34.0;
 const FIELD_GAP: f32 = 8.0;
 const ROW_H: f32 = 30.0;
 /// What was opened before, in two columns.
-const RECENT_HEAD: f32 = 22.0;
+const RECENT_HEAD: f32 = 24.0;
 /// The shortest a recent row gets; rows grow from it to fill the list.
 const RECENT_ROW: f32 = 26.0;
 const COLUMNS: usize = 2;
@@ -685,13 +685,19 @@ impl SearchPanel {
         }
     }
 
+    fn recent_title(&self) -> &str {
+        self.failed.map(tr).unwrap_or_else(|| tr("Recent"))
+    }
+
     fn draw_recent(&self, p: &mut Painter, list: RectF, hits: &mut Vec<HitRegion>) {
         let theme = p.theme.clone();
         let head = RectF { x: list.x + 9.0, w: list.w - 18.0, h: RECENT_HEAD, ..list };
         let st = TextStyle { size: 11.5, weight: 600, color: theme.subtext, ..TextStyle::default() };
-        p.text(tr("Recent"), head, &st);
+        let title = self.recent_title();
         p.text(tr("Clear"), head, &TextStyle { align: Align::Right, ..st });
         let clear_w = p.text_width(tr("Clear"), &st).ceil() + 18.0;
+        let color = if self.failed.is_some() { theme.text } else { theme.subtext };
+        p.text(title, RectF { w: head.w - clear_w, ..head }, &TextStyle { color, ..st });
         let clear = RectF { x: head.x + head.w - clear_w + 9.0, w: clear_w, ..head };
         hits.push(HitRegion { rect: clear, action: Action::Search(SearchAction::ForgetAll), drag: false });
         let w = (list.w - COLUMN_GAP * (COLUMNS - 1) as f32) / COLUMNS as f32;
@@ -714,11 +720,7 @@ impl SearchPanel {
         let forget = RectF { x: r.x + r.w - FORGET_W - 4.0, w: FORGET_W, ..r };
         p.icon(GLYPH_FORGET, forget, 9.0, theme.subtext);
         let st = TextStyle { size: 13.0, color: theme.text, ..TextStyle::default() };
-        let name = match self.failed {
-            Some(err) if here => tr(err),
-            _ => f.shown_name(),
-        };
-        p.text(name, RectF { x, w: forget.x - x - 4.0, ..r }, &st);
+        p.text(f.shown_name(), RectF { x, w: forget.x - x - 4.0, ..r }, &st);
         hits.push(HitRegion { rect: r, action: Action::Search(SearchAction::Open(i)), drag: false });
         hits.push(HitRegion { rect: forget, action: Action::Search(SearchAction::Forget(i)), drag: false });
     }
@@ -1068,6 +1070,16 @@ mod tests {
         }
         s.refresh();
         s
+    }
+
+    #[test]
+    fn a_recent_error_leaves_the_name_and_clears_when_selection_moves() {
+        let mut s = opened(&["first.pdf", "second.pdf"]);
+        s.failed = Some("Couldn't be opened");
+        assert_eq!(s.recent_title(), tr("Couldn't be opened"));
+        assert_eq!(s.found[0].shown_name(), "first.pdf");
+        assert!(s.on_wheel(-120));
+        assert_eq!(s.recent_title(), tr("Recent"));
     }
 
     #[test]

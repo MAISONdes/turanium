@@ -265,7 +265,6 @@ Muted apps	Applications en sourdine
 NET	RÉSEAU
 Narrator	Narrateur
 Nature	Nature
-Nearby sharing	Partage de proximité
 Needs Office or LibreOffice (free)	Nécessite Office ou LibreOffice (gratuit)
 Needs a password: opening Windows' Wi-Fi list	Mot de passe requis : ouverture de la liste Wi-Fi de Windows
 Network and internet	Réseau et Internet
@@ -312,7 +311,6 @@ Notifications	Notifications
 Notifications aren't set up: {}. You can do it later in the Notifications tab.	Notifications non configurées : {}. Vous pourrez le faire plus tard dans l'onglet Notifications.
 Notifications couldn't be set up: {}	Impossible de configurer les notifications : {}
 Notifications in the island	Notifications dans l'îlot
-Notifications need your permission	Les notifications nécessitent votre autorisation
 Notifications: not set up yet: see the Notifications tab	Notifications : pas encore configurées, voir l'onglet Notifications
 Notifications: set up	Notifications : configurées
 Ocean	Océan
@@ -554,7 +552,6 @@ When nothing is playing	Quand rien n'est en lecture
 Where Turanium goes	Dossier d'installation de Turanium
 Where things are kept, and the version	Emplacement des données et version
 Which monitor shows the island	Écran qui affiche l'îlot
-Which tabs the open island has, and their keys	Onglets de l'îlot ouvert et leurs raccourcis
 While something plays	Pendant la lecture
 Wi-Fi	Wi-Fi
 Wi-Fi is off	Wi-Fi désactivé
@@ -563,7 +560,6 @@ Windows	Windows
 Windows Security	Sécurité Windows
 Windows Update	Windows Update
 Windows asks for your permission once	Windows vous demande l'autorisation une seule fois
-Windows asks once; Turanium then restarts	Windows demande une fois ; Turanium redémarre ensuite
 Windows behind don't show through; music colours still do	Les fenêtres derrière ne transparaissent pas ; les couleurs de la musique, si
 Windows can't read that picture	Windows ne peut pas lire cette image
 Windows couldn't join {}	Windows n'a pas pu se connecter à {}
@@ -667,7 +663,6 @@ Not connected	Non connecté
 Mono	Gris
 Quick settings button	Bouton Paramètres rapides
 Never	Jamais
-Add a reminder, e.g. Meeting 15:30	Ajouter un rappel, ex. Réunion 15:30
 Volume, Wi-Fi and more in one click	Volume, Wi-Fi et plus en un clic
 Desktop PCs only	PC de bureau uniquement
 Find an app	Trouver une app
@@ -792,3 +787,11 @@ Top right	En haut à droite
 Win+Alt+arrows	Win+Alt+flèches
 Window	Fenêtre
 Window keys	Touches de fenêtre
+Meeting 15:30	Réunion 15:30
+Hotspot	Point Wi-Fi
+Nearby	Proximité
+More	Plus
+Visible tabs	Onglets visibles
+Shortcuts	Raccourcis
+Visible tabs, shortcuts and widgets	Onglets visibles, raccourcis et widgets
+Click Set up and approve the administrator prompt once.	Cliquez sur Configurer et validez une fois en tant qu’administrateur.

@@ -99,6 +99,7 @@ thread_local! {
 
 #[derive(Clone, Debug)]
 enum Hit {
+    EmptyList,
     Nav(usize),
     Toggle(&'static str, &'static str, bool),
     Choice(&'static str, &'static str, &'static str, bool),
@@ -648,11 +649,17 @@ impl Win {
         let action = if key == VK_TAB {
             self.tab(shift)
         } else {
-            if let Some(Focus::Row(row, _)) = self.focus {
-                self.show_row(row, false);
+            // Reveal the neighbouring panel even if it has no cached hits yet.
+            let neighbour = self.focus.and_then(|f| panel_neighbour(&self.view.pages[self.view.page].rows, f, key));
+            if let Some(row) = neighbour {
+                self.show_row(row, matches!(key, VK_LEFT | VK_UP)).map(|r| Move::Focus(r.start))
+            } else {
+                if let Some(Focus::Row(row, _)) = self.focus {
+                    self.show_row(row, false);
+                }
+                let current = self.focus.and_then(|f| self.layout.as_ref()?.index(f));
+                navigate(&self.hits, self.view.page, current, key, shift)
             }
-            let current = self.focus.and_then(|f| self.layout.as_ref()?.index(f));
-            navigate(&self.hits, self.view.page, current, key, shift)
         };
         let Some(action) = action else { return false };
         self.keyboard = true;
@@ -696,7 +703,9 @@ impl Win {
     }
 
     fn activate(&mut self, hit: Hit, x: f32) {
+        let removed = removal(&hit).zip(self.focus);
         match hit {
+            Hit::EmptyList => {}
             Hit::Nav(i) => {
                 self.layout = None;
                 self.view.page = i;
@@ -759,6 +768,24 @@ impl Win {
             Hit::Apps(h) => self.on_apps(h),
             Hit::Snippets(h) => self.on_snippets(h),
             Hit::Profiles(h) => self.on_profiles(h),
+        }
+        if let Some((kind, Focus::Row(row, offset))) = removed {
+            // Resolve against the rebuilt list, never the old flat hit index.
+            self.focus = None;
+            self.redraw();
+            let mut target = self.show_row(row, false)
+                .and_then(|range| after_removal(&self.hits, range, kind, offset));
+            if target.is_none() && kind == List::Apps
+                && let Some(add) = self.view.pages[self.view.page].rows.iter().position(|r| matches!(r.control, Control::AiAdd))
+                && let Some(mut range) = self.show_row(add, false)
+            {
+                target = range.clone().find(|&i| matches!(self.hits[i].1, Hit::Apps(AppsHit::Paste)))
+                    .or_else(|| range.next());
+            }
+            if let Some(i) = target {
+                self.focus = self.layout.as_ref().map(|l| l.focus(i));
+                self.view.scroll += reveal(self.hits[i].0, self.view.size.1);
+            }
         }
         self.redraw();
     }
@@ -1004,37 +1031,32 @@ impl View {
         let full = self.content_w() - 2.0 * INSET;
         let control = self.control_w(p, row);
         let beside = full - if control > 0.0 { control + 16.0 } else { 0.0 };
-        let measure = |w| {
-            if row.desc.is_empty() {
-                return 0;
-            }
-            let mut metrics = windows::Win32::Graphics::DirectWrite::DWRITE_TEXT_METRICS::default();
-            if let Some(lines) = p.lines(tr(row.desc), w, &description_style()) {
-                if unsafe { lines.GetMetrics(&mut metrics) }.is_ok() {
-                    return metrics.lineCount.max(1);
-                }
-            }
-            1
-        };
+        let measure = |w| description_fit(p, tr(row.desc), w);
         let can_stack = matches!(row.control, Control::Choice { .. } | Control::Slider { .. });
-        let lines = if beside > 0.0 { measure(beside) } else { 0 };
-        let below = can_stack && (beside < 180.0 || lines > 2);
-        let (width, lines) = if below { (full, measure(full)) } else { (beside, lines) };
-        RowLayout::new(self.row_height(row), width, lines, below)
+        let beside_fit = measure(beside);
+        let below = can_stack && (beside < 180.0 || beside_fit.1 > 2);
+        let (width, lines) = if below { measure(full) } else { beside_fit };
+        let mut layout = RowLayout::new(self.row_height(row), width, lines, below);
+        layout.label_width = if below { full } else { beside };
+        if row.heading.is_some() { layout.heading = HEADING_H; }
+        layout
     }
 
     fn page_layout<'a>(&self, p: &Painter, cache: &'a mut Option<PageLayout>) -> &'a mut PageLayout {
         let page = &self.pages[self.page];
         let picker = picker_key(&page.rows, || apps::players(&self.cfg).len(), apps::results_ready);
-        let key = (self.page, self.content_w(), crate::i18n::current(), description_style().size, picker);
+        let key = (self.page, self.content_w(), crate::i18n::current(), description_style().size, picker, page.rows.len());
         if cache.as_ref().is_some_and(|l| l.key != key) {
             *cache = None;
         }
         cache.get_or_insert_with(|| {
             let layouts: Vec<_> = page.rows.iter().map(|row| self.row_layout(p, row)).collect();
-            let heights: Vec<_> = layouts.iter().map(|l| l.height).collect();
+            let heights: Vec<_> = layouts.iter().map(|l| l.heading + l.height).collect();
             let groups = cards(&page.rows);
-            let (ys, rows) = stack(&heights, &groups);
+            let (mut ys, rows) = stack(&heights, &groups);
+            for (y, layout) in ys.iter_mut().zip(&layouts) {
+                *y += layout.heading;
+            }
             let preview = Self::preview_room(page);
             let total = preview + rows + BOTTOM_ROOM;
             let ranges = vec![None; layouts.len()];
@@ -1065,6 +1087,11 @@ impl View {
             let last = g.end - 1;
             for i in g.clone() {
                 let r = RectF { x, y: y + layout.ys[i], w, h: layout.layouts[i].height };
+                if let Some(title) = page.rows[i].heading {
+                    if r.y - HEADING_H < bottom && r.y > TOP {
+                        p.text(tr(title), RectF { y: r.y - HEADING_H, h: HEADING_H, ..r }, &TextStyle { size: 15.0, weight: 600, color: WHITE, ..TextStyle::default() });
+                    }
+                }
                 if r.y + r.h <= TOP || r.y >= bottom {
                     continue;
                 }
@@ -1076,6 +1103,9 @@ impl View {
                 }
                 let start = hits.len();
                 self.draw_row(p, r, i, layout.layouts[i], hits);
+                if hits.len() == start && matches!(page.rows[i].control, Control::Muted | Control::Skipped | Control::Snippets | Control::Profiles) {
+                    hits.push((r, Hit::EmptyList));
+                }
                 layout.ranges[i] = Some(start..hits.len());
             }
         }
@@ -1202,13 +1232,13 @@ impl View {
 
     /// The row's name, and what it does under it; a block's sit at its top.
     fn draw_label(&self, p: &mut Painter, r: RectF, row: &Row, layout: RowLayout) {
-        let w = layout.width;
+        let w = layout.label_width;
         let has_desc = !row.desc.is_empty();
         let top = if row.control.is_block() || has_desc || layout.below { r.y + 12.0 } else { r.y + (r.h - 20.0) / 2.0 };
         let label = TextStyle { size: 14.0, color: WHITE, ..TextStyle::default() };
         p.text(tr(row.label), RectF { x: r.x + INSET, y: top, w, h: 20.0 }, &label);
         if has_desc {
-            let desc = RectF { x: r.x + INSET, y: top + 21.0, w, h: 18.0 + layout.extra };
+            let desc = RectF { x: r.x + INSET, y: top + 21.0, w: layout.width, h: 18.0 + layout.extra };
             p.text(tr(row.desc), desc, &description_style());
         }
     }
@@ -1322,6 +1352,7 @@ fn draw_head(p: &mut Painter, page: &Page, x: f32, w: f32) {
     p.text(tr(page.subtitle), RectF { x, y: SUBTITLE_Y, w, h: 20.0 }, &sub);
 }
 
+const HEADING_H: f32 = 32.0;
 /// Between two settings' cards in a group.
 const ROW_GAP: f32 = 4.0;
 
@@ -1357,7 +1388,7 @@ fn picker_key(rows: &[Row], players: impl FnOnce() -> usize, ready: impl FnOnce(
 }
 
 struct PageLayout {
-    key: (usize, f32, crate::i18n::Lang, f32, Option<PickerKey>),
+    key: (usize, f32, crate::i18n::Lang, f32, Option<PickerKey>, usize),
     layouts: Vec<RowLayout>,
     groups: Vec<Range<usize>>,
     ys: Vec<f32>,
@@ -1369,9 +1400,10 @@ struct PageLayout {
 
 impl PageLayout {
     fn reveal_row(&self, row: usize, scroll: f32, bottom: f32, backwards: bool) -> f32 {
-        let height = self.layouts[row].height;
+        let heading = self.layouts[row].heading;
+        let height = self.layouts[row].height + heading;
         let room = bottom - TOP;
-        let y = TOP + self.preview + self.ys[row] - scroll;
+        let y = TOP + self.preview + self.ys[row] - heading - scroll;
         // Enter a tall block at the end we came from.
         let edge = if backwards { (height - room).max(0.0) } else { 0.0 };
         reveal(RectF { y: y + edge, h: height.min(room), ..RectF::default() }, bottom)
@@ -1396,6 +1428,8 @@ impl PageLayout {
 
 #[derive(Clone, Copy)]
 struct RowLayout {
+    label_width: f32,
+    heading: f32,
     width: f32,
     height: f32,
     extra: f32,
@@ -1408,8 +1442,32 @@ impl RowLayout {
         let extra = lines.saturating_sub(1) as f32 * 18.0;
         let height = base + extra + if below { 42.0 } else { 0.0 };
         let control_y = if below { height - 29.0 } else { height / 2.0 };
-        Self { width, height, extra, below, control_y }
+        Self { label_width: width, heading: 0.0, width, height, extra, below, control_y }
     }
+}
+
+// Retry once during layout only. Never add a line to fix a short ending.
+fn description_fit(p: &Painter, text: &str, w: f32) -> (f32, u32) {
+    use windows::Win32::Graphics::DirectWrite::{DWRITE_LINE_METRICS, DWRITE_TEXT_METRICS};
+    if text.is_empty() || w <= 0.0 { return (w, 0) }
+    let style = description_style();
+    let measure = |width| {
+        let layout = p.lines(text, width, &style)?;
+        let mut metrics = DWRITE_TEXT_METRICS::default();
+        unsafe { layout.GetMetrics(&mut metrics).ok()? };
+        let mut lines = [DWRITE_LINE_METRICS::default(); 8];
+        let mut n = 0;
+        let short = metrics.lineCount > 1 && metrics.lineCount <= lines.len() as u32
+            && unsafe { layout.GetLineMetrics(Some(&mut lines), &mut n) }.is_ok()
+            && n > 0 && lines[n as usize - 1].length <= 2;
+        Some((metrics.lineCount.max(1), short))
+    };
+    let (count, short) = measure(w).unwrap_or((1, false));
+    let narrower = w - 2.0 * style.size;
+    if short && narrower > 0.0 && measure(narrower) == Some((count, false)) {
+        return (narrower, count);
+    }
+    (w, count)
 }
 
 fn description_style() -> TextStyle {
@@ -1604,7 +1662,7 @@ fn under(hits: &[(RectF, Hit)], at: Option<(f32, f32)>) -> Option<RectF> {
 }
 
 fn hit_index(hits: &[(RectF, Hit)], (x, y): (f32, f32)) -> Option<usize> {
-    hits.iter().rposition(|(r, hit)| (matches!(hit, Hit::Nav(_)) || y >= TOP) && r.contains(x, y))
+    hits.iter().rposition(|(r, hit)| !matches!(hit, Hit::EmptyList) && (matches!(hit, Hit::Nav(_)) || y >= TOP) && r.contains(x, y))
 }
 
 fn reveal(r: RectF, bottom: f32) -> f32 {
@@ -1634,6 +1692,62 @@ enum Move {
     Focus(usize),
     Activate(usize),
     Adjust(usize, i8),
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum List { Apps, Calendars, Profiles, Items, Snippets, Muted, Skipped }
+
+fn removal(hit: &Hit) -> Option<List> {
+    Some(match hit {
+        Hit::Apps(AppsHit::Remove(_)) => List::Apps,
+        Hit::Cal(CalHit::Remove(_)) => List::Calendars,
+        Hit::Profiles(ProfilesHit::RemoveProfile(_)) => List::Profiles,
+        Hit::Profiles(ProfilesHit::RemoveItem(..)) => List::Items,
+        Hit::Snippets(_) => List::Snippets,
+        Hit::Unmute(_) => List::Muted,
+        Hit::Unskip(_) => List::Skipped,
+        _ => return None,
+    })
+}
+
+fn after_removal(hits: &[(RectF, Hit)], range: Range<usize>, kind: List, offset: usize) -> Option<usize> {
+    let old = range.start + offset;
+    let mut last = None;
+    let mut fallback = None;
+    for i in range {
+        let h = &hits[i].1;
+        if matches!(h, Hit::EmptyList | Hit::Cal(CalHit::Paste) | Hit::Profiles(ProfilesHit::Paste)) {
+            fallback = Some(i);
+        }
+        if removal(h) == Some(kind) {
+            // Focus the profile itself, not its adjacent delete button.
+            last = Some(if kind == List::Profiles { i.saturating_sub(1) } else { i });
+            if i >= old { break }
+        }
+    }
+    last.or(fallback)
+}
+
+fn panel_neighbour(rows: &[Row], focus: Focus, key: VIRTUAL_KEY) -> Option<usize> {
+    let Focus::Row(row, _) = focus else { return None };
+    let next = match key {
+        VK_LEFT | VK_UP => row.checked_sub(1)?,
+        VK_RIGHT | VK_DOWN => row.checked_add(1)?,
+        _ => return None,
+    };
+    (matches!(rows.get(row)?.control, Control::Panel(_)) && matches!(rows.get(next)?.control, Control::Panel(_))).then_some(next)
+}
+
+fn same_picker(a: &Hit, b: &Hit) -> bool {
+    matches!((a, b),
+        (Hit::Theme(_), Hit::Theme(_)) | (Hit::Language(_), Hit::Language(_))
+        | (Hit::Panel(..), Hit::Panel(..)) | (Hit::Unmute(_), Hit::Unmute(_)) | (Hit::Unskip(_), Hit::Unskip(_))
+        | (Hit::Apps(AppsHit::Show(..)), Hit::Apps(AppsHit::Show(..)))
+        | (Hit::Apps(AppsHit::Player(_)), Hit::Apps(AppsHit::Player(_)))
+        | (Hit::Apps(AppsHit::Add(_)), Hit::Apps(AppsHit::Add(_)))
+        | (Hit::Apps(AppsHit::Remove(_)), Hit::Apps(AppsHit::Remove(_)))
+        | (Hit::Cal(CalHit::Provider(_)), Hit::Cal(CalHit::Provider(_)))
+        | (Hit::Profiles(ProfilesHit::Select(_)), Hit::Profiles(ProfilesHit::Select(_))))
 }
 
 fn same_choice(a: &Hit, b: &Hit) -> bool {
@@ -1687,11 +1801,14 @@ fn navigate(hits: &[(RectF, Hit)], page: usize, focus: Option<usize>, key: VIRTU
         VK_RIGHT | VK_DOWN => 1,
         _ => return None,
     };
-    let j = i.saturating_add_signed(dir);
+    // Profile chips alternate with their remove buttons.
+    let step = if matches!(hit, Hit::Profiles(ProfilesHit::Select(_))) { 2 } else { 1 };
+    let j = i.saturating_add_signed(dir * step);
     let next = hits.get(j).map(|(_, h)| h);
     match hit {
         Hit::Nav(_) if matches!(key, VK_UP | VK_DOWN) && j != i && matches!(next, Some(Hit::Nav(_))) => Some(Move::Activate(j)),
         Hit::Choice(..) if j != i && next.is_some_and(|h| same_choice(hit, h)) => Some(Move::Activate(j)),
+        _ if next.is_some_and(|h| same_picker(hit, h)) => Some(Move::Focus(j)),
         Hit::Slider(..) => Some(Move::Adjust(i, if key == VK_UP { 1 } else if key == VK_DOWN { -1 } else { dir as i8 })),
         _ => Some(Move::Focus(i)),
     }
@@ -1732,6 +1849,51 @@ mod tests {
         assert_eq!(key(false), key(false));
         assert_ne!(key(false), key(true));
         assert_eq!(key(true), key(true));
+    }
+
+    #[test]
+    fn arrows_move_between_chips_without_performing_the_action() {
+        let r = RectF::default();
+        let page = pages().into_iter().find(|p| p.title == "Tabs").unwrap();
+        assert_eq!(panel_neighbour(&page.rows, Focus::Row(0, 0), VK_DOWN), Some(1));
+        assert_eq!(panel_neighbour(&page.rows, Focus::Row(0, 0), VK_UP), None);
+        for (a, b) in [
+            (Hit::Theme("a".into()), Hit::Theme("b".into())),
+            (Hit::Language("tr"), Hit::Language("de")),
+            (Hit::Panel("ai", false), Hit::Panel("music", true)),
+            (Hit::Unmute("a".into()), Hit::Unmute("b".into())),
+            (Hit::Apps(AppsHit::Player("a".into())), Hit::Apps(AppsHit::Player("b".into()))),
+        ] {
+            let hits = [(r, Hit::Nav(0)), (r, a), (r, b), (r, Hit::OpenData)];
+            assert_eq!(navigate(&hits, 0, Some(1), VK_DOWN, false), Some(Move::Focus(2)));
+            assert_eq!(navigate(&hits, 0, Some(2), VK_LEFT, false), Some(Move::Focus(1)));
+            assert_eq!(navigate(&hits, 0, Some(2), VK_RIGHT, false), Some(Move::Focus(2)));
+        }
+    }
+
+    #[test]
+    fn removal_prefers_the_next_item_then_the_last_then_the_add_button() {
+        let r = RectF::default();
+        let hits = [(r, Hit::Cal(CalHit::Paste)), (r, Hit::Cal(CalHit::Remove(0))), (r, Hit::Cal(CalHit::Remove(1)))];
+        assert_eq!(after_removal(&hits, 0..3, List::Calendars, 1), Some(1));
+        assert_eq!(after_removal(&hits, 0..3, List::Calendars, 3), Some(2));
+        assert_eq!(after_removal(&hits, 0..1, List::Calendars, 1), Some(0));
+        assert_eq!(after_removal(&[(r, Hit::EmptyList)], 0..1, List::Snippets, 0), Some(0));
+        let profiles = [(r, Hit::Profiles(ProfilesHit::Select(0))), (r, Hit::Profiles(ProfilesHit::RemoveProfile(0)))];
+        assert_eq!(after_removal(&profiles, 0..2, List::Profiles, 1), Some(0));
+        assert_eq!(after_removal(&profiles, 0..2, List::Apps, 1), None);
+    }
+
+    #[test]
+    fn a_two_character_tail_borrows_space_without_adding_a_line() {
+        crate::ui::painter::shot::take("settings-tail", 340, 80, |p| {
+            let prefix = "設定画面設定画面設定画面設定画面";
+            let w = p.text_width(prefix, &description_style()).ceil() + 1.0;
+            let (adjusted, count) = description_fit(p, &format!("{prefix}す。"), w);
+            assert_eq!(count, 2);
+            assert!(adjusted < w);
+            assert_eq!(description_fit(p, prefix, w), (w, 1));
+        });
     }
 
     #[test]

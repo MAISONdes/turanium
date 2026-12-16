@@ -12,7 +12,6 @@ About this PC
 Accent colour
 Accessibility
 Activation
-Add a reminder, e.g. Meeting 15:30
 Add a task, e.g. Pay rent friday
 Add a time, like 6pm or tomorrow
 Add note: {}
@@ -86,6 +85,7 @@ Clear all?
 Clear sky
 Clear unpinned?
 Clear?
+Click Set up and approve the administrator prompt once.
 Click one to show or hide it in the AI tab
 Click to add
 Click × to remove a snippet. Type ;key = text in Search to add or replace one.
@@ -219,6 +219,7 @@ Hide in fullscreen
 Hide the dock
 Hides Windows' taskbar while on. Right-click the dock for Show Windows taskbar.
 Hold it down and drag
+Hotspot
 How fast the dock moves
 How large the app icons are
 How long the pointer rests before it opens
@@ -292,6 +293,7 @@ Maximise
 Maximise / restore
 Maximised and snapped windows stop below it
 Measuring…
+Meeting 15:30
 Memory
 Microphone
 Microphone in use
@@ -306,6 +308,7 @@ Mobile hotspot
 Mobile hotspot isn't available on this connection
 Mono
 Mono audio
+More
 More Bluetooth settings
 More Wi-Fi settings
 More accessibility settings
@@ -324,7 +327,7 @@ Muted apps
 NET
 Narrator
 Nature
-Nearby sharing
+Nearby
 Needs Office or LibreOffice (free)
 Needs a password: opening Windows' Wi-Fi list
 Network and internet
@@ -385,7 +388,6 @@ Notifications aren't set up: {}. You can do it later in the Notifications tab.
 Notifications couldn't be set up: {}
 Notifications in the island
 Notifications need a package identity, which this build doesn't have.
-Notifications need your permission
 Notifications: not set up yet: see the Notifications tab
 Notifications: set up
 Ocean
@@ -498,6 +500,7 @@ Settings
 Settings and clipboard history live here
 Settings error
 Shape
+Shortcuts
 Show Windows taskbar
 Show Windows' taskbar
 Show desktop
@@ -670,6 +673,8 @@ Use Turanium's taskbar
 VPN
 Version {}
 Violet
+Visible tabs
+Visible tabs, shortcuts and widgets
 Voice access
 Volume
 Volume mixer
@@ -694,7 +699,6 @@ Where Turanium goes
 Where things are kept, and the version
 Which assistants the AI tab shows
 Which monitor shows the island
-Which tabs the open island has, and their keys
 While something plays
 Wi-Fi
 Wi-Fi is off
@@ -708,7 +712,6 @@ Windows
 Windows Security
 Windows Update
 Windows asks for your permission once
-Windows asks once; Turanium then restarts
 Windows behind don't show through; music colours still do
 Windows blue
 Windows can't read that picture

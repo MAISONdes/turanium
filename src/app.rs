@@ -45,7 +45,7 @@ use crate::taskbar::{self, clock};
 use crate::tools::{self, News, capture, picker::{self, Picked, Picker}};
 use crate::ui::hit::{Action, HitRegion, drag_action, drag_out, hit_test};
 use crate::ui::painter::{Align, Painter, TextCache, TextStyle, draw_on};
-use crate::ui::tabs::{TAB_ROW_HEIGHT, TabSlide, TabWheel, draw_tabs, draw_update, step_tab};
+use crate::ui::tabs::{TAB_ROW_HEIGHT, TabSlide, TabWheel, draw_tab_name, draw_tabs, draw_update, step_tab};
 use crate::ui::touch::{self, Lift, TouchDrag};
 use crate::update::{self, Finished, Status};
 use crate::window::tray::{Tray, TrayCommand};
@@ -167,6 +167,7 @@ pub struct App {
     recheck_looks: u32,
     /// A tab pressed in the top row: which, where, and whether it has moved.
     tab_drag: Option<(PanelId, f32, bool)>,
+    tab_hover: Option<PanelId>,
     /// Something that can be dragged out is pressed (DIP point): moving
     /// 6 DIP does this.
     press: Option<(f32, f32, Action)>,
@@ -473,6 +474,7 @@ impl App {
             dragging: None,
             recheck_looks: 0,
             tab_drag: None,
+            tab_hover: None,
             press: None,
             tab_wheel: TabWheel::default(),
             tab_slide: TabSlide::default(),
@@ -996,6 +998,7 @@ impl App {
         let size = self.size;
         let active = self.active;
         let marker = self.tab_slide.frame(Self::now_ms());
+        let pointer = self.tab_drag.map(|(id, _, _)| (id, true)).or_else(|| self.tab_hover.map(|id| (id, false)));
         let order: Vec<PanelId> = self.panels.iter().map(|p| p.id()).collect();
         let popup_kind = self.popups.current(Self::now_ms()).cloned();
         let live = self.panels.iter().find_map(|p| p.live());
@@ -1008,11 +1011,14 @@ impl App {
         let res = draw_on(self.visual.content_surface(), &self.dev.dwrite, &self.text, &theme, self.monitor.scale, |p| {
             match size {
                 SizeClass::Expanded => {
-                    let area = draw_tabs(p, full, &order, order[active], marker, &mut hits);
+                    let area = draw_tabs(p, full, &order, order[active], marker, pointer, &mut hits);
                     if crate::update::ENABLED && matches!(update::status(), Status::Ready(_)) {
                         draw_update(p, full, order.len(), &mut hits);
                     }
                     panels[active].draw(p, area, &mut hits);
+                    if let Some((id, _)) = pointer {
+                        draw_tab_name(p, full, id, &hits);
+                    }
                 }
                 SizeClass::Slim => {
                     // No room for art here: the line may glow in the music's colour.
@@ -1175,6 +1181,7 @@ impl App {
         overlay::set_click_through(self.hwnd(), true);
         self.dwell.block_until_leave();
         self.end_tab_drag();
+        self.tab_hover = None;
         self.dragging = None;
         self.press = None;
         self.pressed_in = false;
@@ -1247,6 +1254,14 @@ impl App {
         self.active = idx;
         self.with_active(|p, ctx| p.on_open(ctx));
         self.redraw();
+    }
+
+    fn tab_at(&self, x: f32, y: f32) -> Option<PanelId> {
+        if y >= TAB_ROW_HEIGHT { return None }
+        match hit_test(&self.hits, x, y)?.action {
+            Action::SelectTab(id) => Some(id),
+            _ => None,
+        }
     }
 
     /// Moves the pressed tab to the place under the pointer.
@@ -1876,8 +1891,10 @@ impl App {
                 let (x, y) = self.dip_from_lparam(lparam);
                 // A mouse may drag a tab; a finger swipes between them.
                 if self.size == SizeClass::Expanded && y < TAB_ROW_HEIGHT && !touch::from_finger() {
-                    if let Some(Action::SelectTab(id)) = hit_test(&self.hits, x, y).map(|h| h.action.clone()) {
+                    if let Some(id) = self.tab_at(x, y) {
                         self.tab_drag = Some((id, x, false));
+                        self.tab_hover = Some(id);
+                        self.redraw();
                         self.press = None;
                         self.touch = None;
                         unsafe {
@@ -2133,7 +2150,11 @@ impl App {
             }
             // Taken away (another window came up): no button-up follows.
             WM_CAPTURECHANGED => {
-                self.end_tab_drag();
+                if self.tab_drag.is_some() {
+                    self.end_tab_drag();
+                    self.tab_hover = None;
+                    self.redraw();
+                }
                 if std::mem::take(&mut self.pressed_in) && self.with_active(|p, ctx| p.on_press_end(false, ctx)) {
                     self.redraw();
                 }
@@ -2168,10 +2189,19 @@ impl App {
                     let _ = KillTimer(Some(self.hwnd()), TIMER_COLLAPSE);
                 }
                 self.track_leave();
+                if self.size == SizeClass::Expanded {
+                    let (x, y) = self.dip_from_lparam(lparam);
+                    let hot = self.tab_at(x, y);
+                    if hot != self.tab_hover {
+                        self.tab_hover = hot;
+                        self.redraw();
+                    }
+                }
                 Some(LRESULT(0))
             }
             WM_MOUSELEAVE => {
                 self.tracking_leave = false;
+                if self.tab_hover.take().is_some() { self.redraw(); }
                 self.schedule_collapse();
                 Some(LRESULT(0))
             }
@@ -2228,6 +2258,9 @@ impl App {
                 if self.tab_drag.is_some() {
                     // Saved before letting go, as with sliders below.
                     let moved = self.end_tab_drag();
+                    let (x, y) = self.dip_from_lparam(lparam);
+                    self.tab_hover = self.tab_at(x, y);
+                    self.redraw();
                     unsafe {
                         let _ = ReleaseCapture();
                     }

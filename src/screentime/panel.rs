@@ -152,9 +152,9 @@ impl TimePanel {
         for (i, (d, ms)) in days.into_iter().enumerate() {
             let cell = RectF { x: r.x + i as f32 * w, w, ..r };
             let on = self.days(today).contains(&d);
-            let h = (ms as f32 / most * room).max(3.0);
+            let h = day_height(ms, most, room);
             let bar = RectF { x: cell.x + (w - BAR_W) / 2.0, y: r.y + room - h, w: BAR_W, h };
-            let color = if ms == 0 { faint(theme.text, 0x1C) } else if on { theme.accent } else { faint(theme.text, 0x40) };
+            let color = if on { theme.accent } else { faint(theme.text, 0x70) };
             p.round_rect(bar, (BAR_W / 3.0).min(h / 2.0), color);
             let st = TextStyle { size: 11.0, weight: if on { 600 } else { 400 }, color: if on { theme.text } else { theme.subtext }, align: Align::Center, ..TextStyle::default() };
             p.text(&Day::from_number(d).text("ddd"), RectF { y: r.y + r.h - LABEL_H, h: LABEL_H, ..cell }, &st);
@@ -267,9 +267,18 @@ impl Panel for TimePanel {
     }
 }
 
+fn day_height(ms: u64, most: f32, room: f32) -> f32 {
+    if ms == 0 { 2.0 } else { (ms as f32 / most * room).max(5.0) }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn even_a_short_session_is_taller_than_an_empty_day() {
+        assert!(day_height(1, 1000.0, 60.0) > day_height(0, 1000.0, 60.0));
+    }
     use crate::screentime::App;
     use crate::ui::painter::shot;
 

@@ -265,7 +265,6 @@ Muted apps	Stummgeschaltete Apps
 NET	NETZ
 Narrator	Sprachausgabe
 Nature	Natur
-Nearby sharing	Umgebungsfreigabe
 Needs Office or LibreOffice (free)	Erfordert Office oder LibreOffice (kostenlos)
 Needs a password: opening Windows' Wi-Fi list	Kennwort nötig: WLAN-Liste von Windows wird geöffnet
 Network and internet	Netzwerk und Internet
@@ -312,7 +311,6 @@ Notifications	Benachrichtigungen
 Notifications aren't set up: {}. You can do it later in the Notifications tab.	Benachrichtigungen sind nicht eingerichtet: {}. Das geht später im Tab „Benachrichtigungen“.
 Notifications couldn't be set up: {}	Benachrichtigungen konnten nicht eingerichtet werden: {}
 Notifications in the island	Benachrichtigungen in der Insel
-Notifications need your permission	Benachrichtigungen brauchen Ihre Erlaubnis
 Notifications: not set up yet: see the Notifications tab	Benachrichtigungen: noch nicht eingerichtet, siehe Tab „Benachrichtigungen“
 Notifications: set up	Benachrichtigungen: eingerichtet
 Ocean	Ozean
@@ -554,7 +552,6 @@ When nothing is playing	Wenn nichts läuft
 Where Turanium goes	Installationsordner für Turanium
 Where things are kept, and the version	Speicherort und Version
 Which monitor shows the island	Welcher Bildschirm die Insel zeigt
-Which tabs the open island has, and their keys	Tabs der geöffneten Insel und ihre Tasten
 While something plays	Während der Wiedergabe
 Wi-Fi	WLAN
 Wi-Fi is off	WLAN ist aus
@@ -563,7 +560,6 @@ Windows	Windows
 Windows Security	Windows-Sicherheit
 Windows Update	Windows Update
 Windows asks for your permission once	Windows fragt einmal nach Ihrer Erlaubnis
-Windows asks once; Turanium then restarts	Windows fragt einmal; dann startet Turanium neu
 Windows behind don't show through; music colours still do	Fenster dahinter scheinen nicht durch, Musikfarben schon
 Windows can't read that picture	Windows kann dieses Bild nicht lesen
 Windows couldn't join {}	Windows konnte keine Verbindung mit {} herstellen
@@ -667,7 +663,6 @@ Not connected	Nicht verbunden
 Mono	Grau
 Quick settings button	Schnelleinstellungen-Taste
 Never	Nie
-Add a reminder, e.g. Meeting 15:30	Erinnerung hinzufügen, z. B. Besprechung 15:30
 Volume, Wi-Fi and more in one click	Lautstärke, WLAN und mehr mit einem Klick
 Desktop PCs only	Nur Desktop-PCs
 Find an app	Eine App finden
@@ -792,3 +787,11 @@ Top right	Oben rechts
 Win+Alt+arrows	Win+Alt+Pfeiltasten
 Window	Fenster
 Window keys	Fenstertasten
+Meeting 15:30	Termin 15:30
+Hotspot	Hotspot
+Nearby	Umgebung
+More	Mehr
+Visible tabs	Sichtbare Tabs
+Shortcuts	Tastenkürzel
+Visible tabs, shortcuts and widgets	Sichtbare Tabs, Tastenkürzel und Widgets
+Click Set up and approve the administrator prompt once.	Klicke auf „Einrichten“ und bestätige einmal als Administrator.

@@ -267,7 +267,6 @@ Muted apps	Ứng dụng bị tắt tiếng
 NET	MẠNG
 Narrator	Trình tường thuật
 Nature	Thiên nhiên
-Nearby sharing	Chia sẻ lân cận
 Needs Office or LibreOffice (free)	Cần Office hoặc LibreOffice (miễn phí)
 Needs a password: opening Windows' Wi-Fi list	Cần mật khẩu: đang mở danh sách Wi-Fi của Windows
 Network and internet	Mạng & Internet
@@ -314,7 +313,6 @@ Notifications	Thông báo
 Notifications aren't set up: {}. You can do it later in the Notifications tab.	Thông báo chưa được thiết lập: {}. Bạn có thể làm sau trong tab Thông báo.
 Notifications couldn't be set up: {}	Không thể thiết lập thông báo: {}
 Notifications in the island	Thông báo trong island
-Notifications need your permission	Thông báo cần được bạn cho phép
 Notifications: not set up yet: see the Notifications tab	Thông báo: chưa thiết lập: xem tab Thông báo
 Notifications: set up	Thông báo: đã thiết lập
 Ocean	Đại dương
@@ -561,7 +559,6 @@ When nothing is playing	Khi không phát gì
 Where Turanium goes	Nơi Turanium xuất hiện
 Where things are kept, and the version	Nơi lưu dữ liệu và phiên bản
 Which monitor shows the island	Màn hình nào hiển thị island
-Which tabs the open island has, and their keys	Các tab của island khi mở và phím tắt của chúng
 While something plays	Khi đang phát nhạc
 Wi-Fi	Wi-Fi
 Wi-Fi is off	Wi-Fi đang tắt
@@ -570,7 +567,6 @@ Windows	Windows
 Windows Security	Bảo mật Windows
 Windows Update	Windows Update
 Windows asks for your permission once	Windows chỉ xin phép bạn một lần
-Windows asks once; Turanium then restarts	Windows hỏi một lần; sau đó Turanium khởi động lại
 Windows behind don't show through; music colours still do	Ẩn các cửa sổ phía sau nhưng vẫn giữ màu theo nhạc
 Windows can't read that picture	Windows không đọc được ảnh đó
 Windows couldn't join {}	Windows không thể kết nối với {}
@@ -665,7 +661,6 @@ Windows blue	Xanh Windows
 Wired	Có dây
 Quick settings button	Nút cài đặt nhanh
 Never	Không bao giờ
-Add a reminder, e.g. Meeting 15:30	Thêm lời nhắc, ví dụ: Họp 15:30
 Volume, Wi-Fi and more in one click	Âm lượng, Wi-Fi và hơn thế trong một cú nhấp
 Desktop PCs only	Chỉ máy tính để bàn
 Find an app	Tìm ứng dụng
@@ -792,3 +787,11 @@ Top right	Trên phải
 Win+Alt+arrows	Win+Alt+mũi tên
 Window	Cửa sổ
 Window keys	Phím cửa sổ
+Meeting 15:30	Họp 15:30
+Hotspot	Điểm phát
+Nearby	Lân cận
+More	Thêm
+Visible tabs	Thẻ hiển thị
+Shortcuts	Phím tắt
+Visible tabs, shortcuts and widgets	Thẻ hiển thị, phím tắt và tiện ích
+Click Set up and approve the administrator prompt once.	Nhấn Thiết lập rồi xác nhận quyền quản trị một lần.

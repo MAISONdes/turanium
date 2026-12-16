@@ -30,7 +30,11 @@ const HEAD_H: f32 = 26.0;
 const CARD_W: f32 = 132.0;
 const CARD_GAP: f32 = 10.0;
 const CARD_R: f32 = 14.0;
-const FOOT_H: f32 = 26.0;
+fn age_width(third: bool) -> f32 {
+    CARD_W - 14.0 - 24.0 - 28.0 - 4.0 - if third { 28.0 } else { 18.0 }
+}
+
+const FOOT_H: f32 = 28.0;
 const SEARCH_W: f32 = 150.0;
 const THUMB_PX: u32 = 256;
 const MAX_THUMBS: usize = 24;
@@ -421,18 +425,20 @@ impl ClipPanel {
             ClipKind::Image => GLYPH_IMAGE,
             ClipKind::Files => GLYPH_FILES,
         };
-        p.icon(glyph, RectF { w: 14.0, ..foot }, 10.0, theme.subtext);
+        if it.app.is_none() {
+            p.icon(glyph, RectF { w: 14.0, ..foot }, 10.0, theme.subtext);
+        }
         let age = TextStyle { size: 10.5, weight: 600, color: theme.subtext, ..TextStyle::default() };
-        p.text(&relative_time(now, it.at_ms), RectF { x: foot.x + 18.0, w: 40.0, ..foot }, &age);
-        let del = RectF { x: foot.x + foot.w - 22.0, w: 22.0, ..foot };
+        p.text(&relative_time(now, it.at_ms), RectF { x: foot.x + if it.app.is_some() { 0.0 } else { 18.0 }, w: age_width(it.app.is_some()), ..foot }, &age);
+        let del = RectF { x: foot.x + foot.w - 24.0, w: 24.0, ..foot };
         p.icon(GLYPH_DELETE, del, 11.0, theme.subtext);
         hits.push(HitRegion { rect: del, action: Action::Clip(ClipAction::Delete(it.id)), drag: false });
-        let pin = RectF { x: del.x - 24.0, ..del };
+        let pin = RectF { x: del.x - 28.0, ..del };
         let (g, c) = if it.pinned { (GLYPH_PINNED, theme.accent) } else { (GLYPH_PIN, theme.subtext) };
         p.icon(g, pin, 11.0, c);
         hits.push(HitRegion { rect: pin, action: Action::Clip(ClipAction::Pin(it.id, !it.pinned)), drag: false });
         if it.app.is_some() {
-            let skip = RectF { x: pin.x - 24.0, ..pin };
+            let skip = RectF { x: pin.x - 28.0, ..pin };
             p.icon(GLYPH_SKIP_APP, skip, 11.0, theme.subtext);
             hits.push(HitRegion { rect: skip, action: Action::Clip(ClipAction::SkipApp(it.id)), drag: false });
         }
@@ -495,7 +501,7 @@ impl Panel for ClipPanel {
         p.pop_clip();
         hits.extend(cards.into_iter().filter_map(|mut hit| {
             hit.rect = visible(hit.rect, strip)?;
-            Some(hit)
+            (hit.rect.w >= 24.0 && hit.rect.h >= 24.0).then_some(hit)
         }));
     }
 
@@ -647,6 +653,29 @@ mod tests {
         assert_eq!((low.y, low.h), (180.0, 10.0));
         // A zero-sized hit is not a target.
         assert_eq!(visible(RectF { w: 0.0, ..card }, strip), None);
+    }
+
+    #[test]
+    fn the_age_stays_clear_of_all_three_buttons() {
+        assert_eq!((age_width(true), age_width(false)), (34.0, 44.0));
+    }
+
+    #[test]
+    fn a_card_from_an_app_has_three_separate_full_size_buttons() {
+        let item = ClipItem { id: 1, kind: ClipKind::Text, text: Some("x".into()), files: Vec::new(), image_file: None, pinned: false, at_ms: 0, private: false, app: Some("Notes".into()) };
+        let mut c = ClipPanel::new();
+        c.store = ClipStore::new(50);
+        c.store.items = vec![item];
+        let mut hits = Vec::new();
+        crate::ui::painter::shot::take("clip-three-buttons", 496, 198, |p| c.draw(p, RectF { x: 0.0, y: 0.0, w: 496.0, h: 198.0 }, &mut hits));
+        let buttons: Vec<RectF> = hits.iter().filter(|h| matches!(h.action, Action::Clip(ClipAction::Delete(_) | ClipAction::Pin(..) | ClipAction::SkipApp(_)))).map(|h| h.rect).collect();
+        assert_eq!(buttons.len(), 3);
+        for (i, a) in buttons.iter().enumerate() {
+            assert!(a.w >= 24.0 && a.h >= 24.0, "{a:?}");
+            for b in &buttons[i + 1..] {
+                assert!(a.x + a.w <= b.x + 0.01 || b.x + b.w <= a.x + 0.01, "{a:?} overlaps {b:?}");
+            }
+        }
     }
 
     #[test]
