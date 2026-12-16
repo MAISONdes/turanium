@@ -141,7 +141,9 @@ pub enum News {
 const MOST: usize = 14;
 /// Where a file stands against an app that matches as well.
 const PAGE_AFTER: u32 = 2;
-const FILE_AFTER: u32 = 4;
+/// Past an app's initials (30): a folder full of files starting with the
+/// query must not push out "Google Chrome" for "chrome".
+const FILE_AFTER: u32 = 30;
 /// Files of one name shown at most.
 const SAME_NAME: usize = 2;
 
@@ -476,6 +478,15 @@ mod tests {
         let r = rank(&[], &files, "bluetooth");
         assert_eq!(r[0].target, Target::Page("ms-settings:bluetooth"));
         assert_eq!(r.iter().filter(|f| f.name == "Bluetooth").count(), 2);
+    }
+
+    #[test]
+    fn many_files_starting_with_the_query_dont_push_out_an_app_named_by_a_later_word() {
+        // "chrome" is Google Chrome's second word, while the files start with it.
+        let files: Vec<String> = (0..30).map(|i| format!("C:\\game\\states\\chrome_coral_{i}.json5")).collect();
+        let r = rank(&[app("Google Chrome")], &files, "chrome");
+        assert_eq!(r[0].target, Target::App("id-Google Chrome".into()));
+        assert!(matches!(r.last().map(|f| &f.target), Some(Target::Web(_))));
     }
 
     #[test]
