@@ -1,6 +1,6 @@
 //! Windows shows an app's notifications only to apps with a *package
-//! identity*. A tiny signed package (optional, embedded when enabled) gives
-//! turanium.exe one while it stays in its own folder. Windows takes
+//! identity*. A tiny signed package (package\turanium.msix, in this exe)
+//! gives turanium.exe one while it stays in its own folder. Windows takes
 //! the package once its certificate is trusted on this PC: the one thing
 //! that asks for an administrator.
 //!
@@ -28,14 +28,15 @@ use windows::core::{Error, HRESULT, HSTRING, PCWSTR, Result, w};
 use crate::log;
 
 /// Whether sparse-package identity registration and trust prompts are active.
-pub const ENABLED: bool = false;
+pub const ENABLED: bool = true;
 
-const PACKAGE: &[u8] = &[];
-const CERTIFICATE: &[u8] = &[];
-/// As in res\app.manifest.
+/// Made and signed by scripts\make-package.ps1, whose key is gone since.
+const PACKAGE: &[u8] = include_bytes!("../../package/turanium.msix");
+const CERTIFICATE: &[u8] = include_bytes!("../../package/turanium.cer");
+/// As in package\content\AppxManifest.xml and res\app.manifest.
 const NAME: &str = "Turanium.Personal";
 const PUBLISHER: &str = "CN=Turanium Dev";
-const VERSION: (u16, u16, u16, u16) = (1, 0, 2, 0);
+const VERSION: (u16, u16, u16, u16) = (1, 0, 0, 0);
 /// Part of the certificate's subject.
 const SUBJECT: PCWSTR = w!("Turanium Dev");
 
@@ -242,15 +243,28 @@ mod tests {
 
     #[test]
     fn the_package_is_the_one_in_the_manifest() {
-        if ENABLED {
-            let m = include_str!("../../package/content/AppxManifest.xml");
-            let (a, b, c, d) = VERSION;
-            assert!(m.contains(&format!("Name=\"{NAME}\" Publisher=\"{PUBLISHER}\" Version=\"{a}.{b}.{c}.{d}\"")));
-        }
-        // The installed exe's manifest must name the same one.
-        let exe = belonging(include_bytes!("../../res/app.manifest"), true).unwrap();
-        assert!(String::from_utf8(exe).unwrap().contains(&format!("publisher=\"{PUBLISHER}\" packageName=\"{NAME}\"")));
+        let m = include_str!("../../package/content/AppxManifest.xml");
+        let (a, b, c, d) = VERSION;
+        assert!(m.contains(&format!("Name=\"{NAME}\" Publisher=\"{PUBLISHER}\" Version=\"{a}.{b}.{c}.{d}\"")));
+        // The installed exe's manifest must name the same one, and the same app.
+        let exe = String::from_utf8(belonging(include_bytes!("../../res/app.manifest"), true).unwrap()).unwrap();
+        assert!(exe.contains(&format!("publisher=\"{PUBLISHER}\" packageName=\"{NAME}\"")));
+        let app = exe.split("applicationId=\"").nth(1).and_then(|s| s.split('"').next()).unwrap();
+        assert!(m.contains(&format!("<Application Id=\"{app}\" Executable=\"{}\"", crate::setup::install::EXE)));
         assert!(PUBLISHER.ends_with(&unsafe { SUBJECT.to_string() }.unwrap()));
+    }
+
+    #[test]
+    fn the_embedded_package_and_certificate_are_ours() {
+        assert!(ENABLED);
+        // An msix is a zip, signed inside.
+        assert!(PACKAGE.starts_with(b"PK\x03\x04"));
+        assert!(PACKAGE.windows(b"AppxSignature.p7x".len()).any(|w| w == b"AppxSignature.p7x"));
+        let cert = unsafe { CertCreateCertificateContext(X509_ASN_ENCODING, CERTIFICATE) };
+        assert!(!cert.is_null(), "the certificate can be read");
+        let _ = unsafe { CertFreeCertificateContext(Some(cert)) };
+        // Its subject, as DER text, is the package's publisher.
+        assert!(CERTIFICATE.windows(b"Turanium Dev".len()).any(|w| w == b"Turanium Dev"));
     }
 
     #[test]

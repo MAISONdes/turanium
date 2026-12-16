@@ -245,8 +245,13 @@ the last days, and isn't part of the total. To stop it, switch the tab off in
 **A song doesn't show up.** The app that plays it must appear in Windows' own
 media controls. Browsers, Spotify and most players do.
 
-**Notifications tab is greyed out.** Windows requires a signed package identity
-to read system notifications, which local builds do not embed.
+**Notifications ask for an administrator.** Windows lets only apps with a
+package identity read notifications. Turanium carries a small signed package of
+its own; Windows accepts it once you trust its certificate, which takes one
+administrator Yes, during installation or later from the Notifications tab.
+Then Turanium restarts. The certificate's key was destroyed right after signing,
+so nothing else can ever be signed with it; a new package would come with a new
+certificate and one more Yes.
 
 ## Licence
 

@@ -22,10 +22,10 @@ earlier Rust + Slint version (not built).
 - **Updates disabled**: `update::ENABLED` is false and `FEED` defaults to
   `None` (overridable at build time via `TURANIUM_FEED`). The update switch and
   button are hidden; the update code still builds and its tests still run.
-- **No embedded package identity**: `setup::identity::ENABLED` is false and
-  `PACKAGE`/`CERTIFICATE` in `src/setup/identity.rs` are empty slices. The
-  setup neither registers a sparse package nor asks for an administrator, and
-  the Notifications tab is greyed out.
+- **A package identity of its own**: `package\turanium.msix` (`Turanium.Personal`,
+  publisher `CN=Turanium Dev`) and `package\turanium.cer` are embedded and
+  `setup::identity::ENABLED` is true. Its certificate's key was destroyed
+  right after signing; see "Setup, identity, updates".
 - **Search extras** (`src/search/`): direct URL opening (`url.rs`), typed
   local/UNC path opening and `Tab` completion (`pathopen.rs`), `Ctrl+Shift+Enter`
   elevation via `ShellExecuteExW` `runas` with `wt.exe` fallback for Windows
@@ -199,9 +199,23 @@ Installing is per user: no administrator, an entry in `HKCU\...\Uninstall\Turani
 a Start menu shortcut (`Turanium.lnk`), and the Run entry (`Turanium`) the app
 itself writes at its start.
 
-**Package identity** (`setup/identity.rs`). Reading notifications needs one. In
-this copy `setup::identity::ENABLED` is `false` and no package or certificate is
-embedded (`PACKAGE` and `CERTIFICATE` are empty slices).
+**Package identity** (`setup/identity.rs`). Reading notifications needs one. A
+small signed sparse package (`package\turanium.msix`, made from `package\content`
+by `scripts\make-package.ps1`) with an "external location" gives it to the exe
+in its folder. Its name, publisher and version (`Turanium.Personal`,
+`CN=Turanium Dev`, 1.0.0.0) stand in `AppxManifest.xml`, in `identity.rs` and,
+for name and publisher, in `res\app.manifest`; a test checks they agree.
+
+- Windows takes the package only once its certificate (`package\turanium.cer`)
+  is trusted on the PC (`TrustedPeople` of the machine). That is the one
+  administrator Yes: asked when the install window's notifications switch is
+  on, or later from the Notifications tab (`--trust` as administrator). After
+  that Turanium registers the package for its folder and restarts.
+- The certificate is self-signed and its key was made non-exportable and
+  destroyed right after signing, so trusting it can't be abused. A new package
+  therefore means a new certificate, and one more administrator Yes for every
+  PC. Avoid changing `package\content`; if you must, raise the version there
+  and in `identity.rs`, then run `make-package.ps1`.
 
 - Windows ends every process of a package when the package is removed. So the
   setup must not belong to it: as built, the manifest names a package that
@@ -219,8 +233,9 @@ P-256 signature over `Turanium update\n<version>\n<size>\n<sha256>` against
 
 ## Making a release
 
-Not used in this copy: `scripts\release.ps1`, `sign-update.ps1`, `make-keys.ps1`
-and `make-package.ps1` are unused upstream scripts.
+Not used in this copy: `scripts\release.ps1`, `sign-update.ps1` and
+`make-keys.ps1` are unused upstream scripts. `make-package.ps1` is used: it made
+Turanium's own package (see above).
 
 ## The Microsoft Store's copy
 
