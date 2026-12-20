@@ -528,11 +528,13 @@ fn run_action(hwnd: isize, action: Action, toggle_maximize: bool) -> Result<(), 
         }
         Action::NextMonitor => move_to_next_monitor(h),
         _ => {
-            restore_if_needed(h);
+            // Pick the monitor BEFORE restoring so a maximised window on Monitor 2
+            // doesn't jump back to Monitor 1 when SW_RESTORE runs.
             let mon = unsafe { MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST) };
             // rcWork leaves room for the dock and Windows' taskbar.
             let (_, work) = work_area(mon).ok_or("monitor work area unavailable")?;
             let target = target_rect(action, work).ok_or("invalid action")?;
+            restore_if_needed(h);
             place_frame(h, target)
         }
     }

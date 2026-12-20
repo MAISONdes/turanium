@@ -16,6 +16,7 @@ use crate::window::arrange;
 pub enum Command {
     SetVolume(u8),
     ToggleMute,
+    SetMute(bool),
     SetBrightness(u8),
     /// Informational row when typing "brightness" without a number.
     BrightnessInfo,
@@ -24,6 +25,14 @@ pub enum Command {
     Window(arrange::Action),
     AddNote(String),
     AddTodo(String),
+}
+
+/// Requested speaker mute direction.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MuteReq {
+    Mute,
+    Unmute,
+    Toggle,
 }
 
 /// Requested Windows theme direction.
@@ -40,7 +49,7 @@ pub enum ThemeReq {
 pub enum CommandQuery {
     Audio,
     SetVolume(u8),
-    MuteToggle,
+    Mute(MuteReq),
     Brightness(Option<u8>),
     Theme(ThemeReq),
     StartFocus(Option<u32>),
@@ -84,7 +93,9 @@ pub struct CommandState {
 }
 
 const AUDIO_WORDS: &[&str] = &["ses", "sound", "volume", "audio", "hoparlör", "kulaklık"];
-const MUTE_WORDS: &[&str] = &["sessiz", "sessize al", "sesi aç", "mute", "unmute"];
+const MUTE_ON_WORDS: &[&str] = &["sessize al", "mute"];
+const MUTE_OFF_WORDS: &[&str] = &["sesi aç", "unmute"];
+const MUTE_TOGGLE_WORDS: &[&str] = &["sessiz"];
 const BRIGHT_WORDS: &[&str] = &["parlaklık", "parlak", "brightness"];
 const DARK_WORDS: &[&str] = &["karanlık", "karanlık mod", "koyu", "koyu tema", "dark", "dark mode"];
 const LIGHT_WORDS: &[&str] = &["aydınlık", "aydınlık mod", "açık tema", "light", "light mode"];
@@ -209,9 +220,15 @@ pub fn parse(q: &str) -> Vec<CommandQuery> {
             if audio {
                 out.push(CommandQuery::Audio);
             }
-            // The audio row already offers mute/unmute.
-            if !audio && hit(MUTE_WORDS) {
-                out.push(CommandQuery::MuteToggle);
+            // The audio row already offers mute/unmute; otherwise distinguish explicit mute/unmute.
+            if !audio {
+                if hit(MUTE_OFF_WORDS) {
+                    out.push(CommandQuery::Mute(MuteReq::Unmute));
+                } else if hit(MUTE_ON_WORDS) && !hit(MUTE_TOGGLE_WORDS) {
+                    out.push(CommandQuery::Mute(MuteReq::Mute));
+                } else if hit(MUTE_TOGGLE_WORDS) {
+                    out.push(CommandQuery::Mute(MuteReq::Toggle));
+                }
             }
             if hit(DARK_WORDS) {
                 out.push(CommandQuery::Theme(ThemeReq::Dark));
@@ -243,7 +260,7 @@ pub fn parse(q: &str) -> Vec<CommandQuery> {
 }
 
 pub fn needs_audio(queries: &[CommandQuery]) -> bool {
-    queries.iter().any(|c| matches!(c, CommandQuery::Audio | CommandQuery::SetVolume(_) | CommandQuery::MuteToggle))
+    queries.iter().any(|c| matches!(c, CommandQuery::Audio | CommandQuery::SetVolume(_) | CommandQuery::Mute(_)))
 }
 
 pub fn needs_brightness(queries: &[CommandQuery]) -> bool {
@@ -327,10 +344,20 @@ pub fn rows(q: &str, state: &CommandState) -> Vec<Found> {
                 };
                 out.push(Found { name: trf("Set volume to {}%", &[&n]), detail, target: Target::Command(Command::SetVolume(n)) });
             }
-            CommandQuery::MuteToggle => {
+            CommandQuery::Mute(req) => {
                 let AudioState::Ready(v, muted) = state.audio else { continue };
-                let name = if muted { tr("Unmute") } else { tr("Mute") }.into();
-                out.push(Found { name, detail: trf("Volume {}%", &[&v]), target: Target::Command(Command::ToggleMute) });
+                let next = match req {
+                    MuteReq::Mute if !muted => true,
+                    MuteReq::Unmute if muted => false,
+                    MuteReq::Toggle => !muted,
+                    _ => continue,
+                };
+                let name = if next { tr("Mute") } else { tr("Unmute") }.into();
+                let cmd = match req {
+                    MuteReq::Toggle => Command::ToggleMute,
+                    MuteReq::Mute | MuteReq::Unmute => Command::SetMute(next),
+                };
+                out.push(Found { name, detail: trf("Volume {}%", &[&v]), target: Target::Command(cmd) });
             }
             CommandQuery::Brightness(n) => {
                 let Some(cur) = state.brightness else { continue };
@@ -430,6 +457,14 @@ pub fn toggle_mute() -> Option<(u8, bool)> {
     Some(((level.clamp(0.0, 1.0) * 100.0).round() as u8, next))
 }
 
+/// Sets speaker mute explicitly and returns the new `(volume, muted)`.
+pub fn set_mute(muted: bool) -> Option<(u8, bool)> {
+    let audio = Audio::new().ok()?;
+    let (level, _) = audio.volume()?;
+    audio.set_speaker_mute(muted).ok()?;
+    Some(((level.clamp(0.0, 1.0) * 100.0).round() as u8, muted))
+}
+
 /// Reads screen brightness (0..=100), or `None` if no screen supports it.
 pub fn read_brightness() -> Option<u8> {
     let level = Display::new().brightness()?;
@@ -460,9 +495,11 @@ mod tests {
         assert_eq!(parse("aud"), vec![Audio]);
         // Two-letter prefixes must not trigger commands.
         assert!(parse("se").is_empty());
-        assert_eq!(parse("sessiz"), vec![MuteToggle]);
-        assert_eq!(parse("mute"), vec![MuteToggle]);
-        assert_eq!(parse("unmute"), vec![MuteToggle]);
+        assert_eq!(parse("sessiz"), vec![Mute(MuteReq::Toggle)]);
+        assert_eq!(parse("sessize al"), vec![Mute(MuteReq::Mute)]);
+        assert_eq!(parse("sesi aç"), vec![Mute(MuteReq::Unmute)]);
+        assert_eq!(parse("mute"), vec![Mute(MuteReq::Mute)]);
+        assert_eq!(parse("unmute"), vec![Mute(MuteReq::Unmute)]);
     }
 
     #[test]
@@ -560,6 +597,14 @@ mod tests {
         let ready = CommandState { audio: AudioState::Ready(30, true), ..CommandState::default() };
         assert_eq!(rows("ses", &ready)[0].target, Target::Command(Command::ToggleMute));
         assert_eq!(rows("ses", &ready)[0].detail, "Unmute");
+        // Directional mute/unmute only appear when they would change the current mute state.
+        assert!(rows("mute", &ready).is_empty());
+        assert!(rows("sessize al", &ready).is_empty());
+        assert_eq!(rows("unmute", &ready)[0].target, Target::Command(Command::SetMute(false)));
+        assert_eq!(rows("sesi aç", &ready)[0].target, Target::Command(Command::SetMute(false)));
+        let unmuted = CommandState { audio: AudioState::Ready(30, false), ..CommandState::default() };
+        assert!(rows("unmute", &unmuted).is_empty());
+        assert_eq!(rows("mute", &unmuted)[0].target, Target::Command(Command::SetMute(true)));
     }
 
     #[test]

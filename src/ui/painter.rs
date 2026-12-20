@@ -102,6 +102,22 @@ fn place(ctx: &ID2D1DeviceContext, scale: f32, offset: POINT) {
 }
 
 /// Begins drawing on a composition surface, runs `f`, ends drawing.
+/// Ensures `EndDraw` is called even if setup after `BeginDraw` returns an error.
+struct EndDrawGuard<'a> {
+    interop: &'a ICompositionDrawingSurfaceInterop,
+    armed: bool,
+}
+
+impl Drop for EndDrawGuard<'_> {
+    fn drop(&mut self) {
+        if self.armed {
+            unsafe {
+                let _ = self.interop.EndDraw();
+            }
+        }
+    }
+}
+
 /// The surface is cleared to transparent first.
 pub fn draw_on<F: FnOnce(&mut Painter)>(
     surface: &CompositionDrawingSurface,
@@ -115,11 +131,14 @@ pub fn draw_on<F: FnOnce(&mut Painter)>(
         let interop: ICompositionDrawingSurfaceInterop = surface.cast()?;
         let mut offset = POINT::default();
         let ctx: ID2D1DeviceContext = interop.BeginDraw(None, &mut offset)?;
+        let mut guard = EndDrawGuard { interop: &interop, armed: true };
         place(&ctx, scale, offset);
         ctx.Clear(Some(&D2D1_COLOR_F::default()));
         let brush = ctx.CreateSolidColorBrush(&d2d_color(theme.text), None)?;
         let mut p = Painter { ctx, theme, dwrite, cache, brush };
         f(&mut p);
+        drop(p);
+        guard.armed = false;
         interop.EndDraw()
     }
 }

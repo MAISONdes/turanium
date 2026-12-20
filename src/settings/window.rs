@@ -1305,20 +1305,29 @@ impl View {
 
     /// A list of apps as chips, each with × to take it off; `hint` when empty.
     fn draw_chips(&self, p: &mut Painter, r: RectF, list: &[String], hint: &str, off: fn(String) -> Hit, hits: &mut Vec<(RectF, Hit)>) {
-        let y = r.y + 58.0;
+        let mut y = r.y + 58.0;
         if list.is_empty() {
             let st = TextStyle { size: 12.0, color: faint(0x80), ..TextStyle::default() };
             p.text(hint, RectF { x: r.x + INSET, y, w: r.w - 2.0 * INSET, h: 20.0 }, &st);
             return;
         }
         let st = TextStyle { size: 12.0, color: WHITE, ..TextStyle::default() };
+        let max_x = r.x + r.w - INSET;
+        let max_w = (r.w - 2.0 * INSET).max(60.0);
         let mut x = r.x + INSET;
         for app in list {
-            let w = p.text_width(app, &st).ceil() + 40.0;
+            let w = (p.text_width(app, &st).ceil() + 40.0).min(max_w);
+            if x > r.x + INSET && x + w > max_x {
+                x = r.x + INSET;
+                y += 36.0;
+            }
+            if y + 28.0 > r.y + r.h {
+                break;
+            }
             let chip = RectF { x, y, w, h: 28.0 };
             p.round_rect(chip, R_CONTROL, faint(0x14));
             p.round_rect_stroke(chip, R_CONTROL, 1.0, faint(0x14));
-            p.text(app, RectF { x: chip.x + 12.0, w: chip.w - 34.0, ..chip }, &st);
+            p.text(app, RectF { x: chip.x + 12.0, w: (chip.w - 34.0).max(0.0), ..chip }, &st);
             let x_btn = RectF { x: chip.x + chip.w - 26.0, w: 24.0, ..chip };
             widgets::cross(p, &self.ptr, x_btn, 9.0);
             hits.push((x_btn, off(app.clone())));
@@ -1504,6 +1513,26 @@ fn language_height(w: f32) -> f32 {
     LANG_TOP + languages().len().div_ceil(languages_in_row(w)) as f32 * LANG_STEP - LANG_GAP + 20.0
 }
 
+/// Height of a muted/skipped apps chip card, growing as chips wrap across lines.
+fn chips_height(list: &[String], w: f32) -> f32 {
+    if list.is_empty() {
+        return 100.0;
+    }
+    let avail = (w - 2.0 * INSET).max(120.0);
+    let mut rows = 1usize;
+    let mut x = 0.0f32;
+    for app in list {
+        // Conservative width estimate (~7.5 DIP/char + 40 DIP padding) so wrapped chips never clip.
+        let cw = (app.chars().count() as f32 * 7.5 + 40.0).min(avail);
+        if x > 0.0 && x + cw > avail {
+            rows += 1;
+            x = 0.0;
+        }
+        x += cw + 8.0;
+    }
+    58.0 + rows as f32 * 36.0 + 6.0
+}
+
 /// How many fit side by side in a row this wide.
 fn themes_in_row(w: f32) -> usize {
     ((w - 2.0 * INSET + SWATCH_GAP) / (SWATCH_W + SWATCH_GAP)).max(1.0) as usize
@@ -1515,7 +1544,8 @@ fn row_height(r: &Row, w: f32, cfg: &Config) -> f32 {
         Control::AiAssistants => apps::assistants_height(cfg, w),
         Control::AiAdd => apps::add_height(cfg, w),
         Control::Player => apps::player_height(cfg, w),
-        Control::Muted | Control::Skipped => 100.0,
+        Control::Muted => chips_height(&cfg.notifications.muted_apps, w),
+        Control::Skipped => chips_height(&cfg.clipboard.skip_apps, w),
         Control::DataFolder => 150.0,
         Control::Updates => if crate::update::ENABLED { 112.0 } else { 76.0 },
         Control::Calendars => calendars::height(feeds::feeds().len()),

@@ -57,7 +57,7 @@ use std::collections::{HashMap, VecDeque};
 
 use windows::Win32::Foundation::{HANDLE, HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::Power::{HPOWERNOTIFY, RegisterPowerSettingNotification, UnregisterPowerSettingNotification};
-use windows::Win32::System::SystemServices::{GUID_ACDC_POWER_SOURCE, GUID_BATTERY_PERCENTAGE_REMAINING, MK_LBUTTON};
+use windows::Win32::System::SystemServices::{GUID_ACDC_POWER_SOURCE, GUID_BATTERY_PERCENTAGE_REMAINING, MK_LBUTTON, MK_SHIFT};
 use windows::Win32::UI::Input::KeyboardAndMouse::{TME_HOVER, TME_LEAVE, TRACKMOUSEEVENT, TRACKMOUSEEVENT_FLAGS, TrackMouseEvent, VK_LWIN};
 
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -159,8 +159,8 @@ enum Deferred {
     Displays,
     Shutdown,
     Clock,
-    /// A dock's resize animation ended (its raw HWND).
-    AnimDone(isize),
+    /// A dock's resize animation ended (its raw HWND and animation generation).
+    AnimDone(isize, usize),
     /// Windows reported a battery or power source change.
     Battery,
     /// The microphone was muted or unmuted, or is another one now.
@@ -348,7 +348,7 @@ fn run(job: Deferred) {
         Deferred::Displays => slot.iter_mut().for_each(Host::on_displays_changed),
         Deferred::Shutdown => drop(slot.take()),
         Deferred::Clock => slot.iter_mut().for_each(Host::tick),
-        Deferred::AnimDone(key) => slot.iter_mut().for_each(|h| h.on_anim_done(key)),
+        Deferred::AnimDone(key, seq) => slot.iter_mut().for_each(|h| h.on_anim_done(key, seq)),
         Deferred::Battery => slot.iter_mut().for_each(Host::refresh_battery),
         Deferred::Mic => slot.iter_mut().for_each(Host::refresh_mic),
         Deferred::Sound(now) => slot.iter_mut().for_each(|h| h.refresh_sound(now)),
@@ -384,6 +384,7 @@ fn sync_slot(slot: &mut Option<Host>, cfg: &Config, dev: &RenderDevice, tx: &Eve
         }
         h.set_theme(cfg.active_theme());
         h.lang = shown_lang(h.cfg.language);
+        h.arm_lang_watch();
         h.refresh_tray();
         h.arm_live_speed();
         h.redraw_all();
@@ -455,7 +456,7 @@ pub fn route(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> Option<LRESULT> {
             return Some(LRESULT(0));
         }
         if msg == WM_APP_ANIM_DONE {
-            QUEUE.with_borrow_mut(|q| q.push_back(Deferred::AnimDone(hwnd.0 as isize)));
+            QUEUE.with_borrow_mut(|q| q.push_back(Deferred::AnimDone(hwnd.0 as isize, wp.0)));
             return Some(LRESULT(0));
         }
         if msg == WM_POWERBROADCAST && wp.0 as u32 == PBT_POWERSETTINGCHANGE {
@@ -799,7 +800,20 @@ impl Host {
         if let Some(b) = self.bars.first() {
             unsafe {
                 SetTimer(Some(b.hwnd), TIMER_CLOCK, clock::delay_now(), None);
+            }
+        }
+        self.arm_lang_watch();
+    }
+
+    /// Only polls the keyboard language when the dock actually shows it and
+    /// more than one layout is installed.
+    fn arm_lang_watch(&self) {
+        let Some(b) = self.bars.first() else { return };
+        unsafe {
+            if lang::worth_showing(self.cfg.language, lang::layouts()) {
                 SetTimer(Some(b.hwnd), TIMER_LANG_WATCH, LANG_WATCH_MS, None);
+            } else {
+                let _ = KillTimer(Some(b.hwnd), TIMER_LANG_WATCH);
             }
         }
     }
@@ -933,6 +947,9 @@ impl Host {
         self.add_bars(create);
         self.keep_space();
         self.hover = None;
+        self.aim_wait = None;
+        self.press = None;
+        self.stop_speed();
         // New scales need new icons, and a flyout may hang from a gone bar.
         self.icons.clear();
         self.flyout = None;
@@ -1159,9 +1176,9 @@ impl Host {
     }
 
     /// The window follows a dock that finished shrinking.
-    fn on_anim_done(&mut self, key: isize) {
+    fn on_anim_done(&mut self, key: isize, seq: usize) {
         let Some(i) = self.bars.iter().position(|b| b.hwnd.0 as isize == key) else { return };
-        match self.bars[i].finish_shrink() {
+        match self.bars[i].finish_shrink(seq) {
             Ok(true) => self.redraw(i),
             Ok(false) => {}
             Err(e) => log::debug(&format!("taskbar resize failed: {e}")),
@@ -1270,8 +1287,14 @@ impl Host {
                     Some(BarHit::Tray(k)) => self.click_tray(k, msg),
                     Some(BarHit::Chevron) => self.toggle_overflow(i),
                     Some(h @ BarHit::Task(g)) => {
-                        let anchor = self.bars[i].part_on_screen(h);
-                        self.click_task(i, g, anchor);
+                        if wp.0 & MK_SHIFT.0 as usize != 0 {
+                            if let Some(group) = self.bar_groups(i).get(g).cloned() {
+                                self.launch_group(&group);
+                            }
+                        } else {
+                            let anchor = self.bars[i].part_on_screen(h);
+                            self.click_task(i, g, anchor);
+                        }
                     }
                     Some(BarHit::More) => self.more_menu(i),
                     Some(BarHit::Lang) => self.lang_menu(i),
@@ -1303,7 +1326,7 @@ impl Host {
             }
             WM_TIMER if wp.0 == TIMER_CLOCK => self.tick(),
             WM_TIMER if wp.0 == TIMER_FADE => self.drop_faded(),
-            WM_APP_ANIM_DONE => self.on_anim_done(hwnd.0 as isize),
+            WM_APP_ANIM_DONE => self.on_anim_done(hwnd.0 as isize, wp.0),
             WM_APP_TASKS => self.on_window(wp.0 as isize),
             WM_POWERBROADCAST if wp.0 as u32 == PBT_POWERSETTINGCHANGE => self.refresh_battery(),
 
@@ -1402,6 +1425,8 @@ impl Drop for Host {
         if let Some(w) = self.watching.take() {
             winwatch::stop(HWND(w as *mut _));
             SHELL_MSG.set(0);
+            pins::watch_windows_pins(0);
+            net::watch(0);
         }
         self.bars.clear();
         self.keeper = None;

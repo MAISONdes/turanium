@@ -14,6 +14,8 @@
 //! Size, offset and corner radius are animated by the compositor itself
 //! (spring animations), so the app does no per-frame work.
 
+use std::cell::Cell;
+
 use windows::Foundation::Numerics::{Vector2, Vector3};
 use windows::Foundation::{IReference, TimeSpan, TypedEventHandler};
 use windows::UI::Color;
@@ -73,6 +75,9 @@ pub struct IslandVisual {
     shape_size: Vector2,
     /// How long its animations take next to the usual ones.
     pace: f32,
+    /// Monotonic generation stamped onto `WM_APP_ANIM_DONE` so older batches
+    /// completing out of order cannot settle a newer shape.
+    anim_gen: Cell<usize>,
 }
 
 fn color(c: Rgba) -> Color {
@@ -233,6 +238,7 @@ impl IslandVisual {
             snap_content: false,
             shape_size: Vector2 { x: 0.0, y: 0.0 },
             pace: 1.0,
+            anim_gen: Cell::new(0),
         })
     }
 
@@ -261,6 +267,17 @@ impl IslandVisual {
 
     pub fn set_pace(&mut self, pace: f32) {
         self.pace = pace.clamp(0.25, 4.0);
+    }
+
+    fn next_anim_gen(&self) -> usize {
+        let next = self.anim_gen.get().wrapping_add(1);
+        self.anim_gen.set(next);
+        next
+    }
+
+    /// True if `seq` matches the latest animation started on this visual.
+    pub fn is_current_anim(&self, seq: usize) -> bool {
+        seq == self.anim_gen.get()
     }
 
     pub fn set_theme(&mut self, t: &Theme) -> Result<()> {
@@ -321,6 +338,7 @@ impl IslandVisual {
         self.shape_size = size;
         let c = &self.dev_compositor;
         if !animate {
+            let _ = self.next_anim_gen();
             self.island.SetSize(size)?;
             self.island.SetOffset(off3)?;
             self.geometry.SetSize(geo_size)?;
@@ -333,6 +351,7 @@ impl IslandVisual {
             return self.geometry.StartAnimation(&HSTRING::from("CornerRadius"), &at_once2(c, r)?);
         }
 
+        let seq = self.next_anim_gen();
         let batch = c.CreateScopedBatch(CompositionBatchTypes::Animation)?;
         self.island.StartAnimation(&HSTRING::from("Size"), &spring2(c, self.pace, size)?)?;
         self.island.StartAnimation(&HSTRING::from("Offset"), &spring3(c, self.pace, off3)?)?;
@@ -344,7 +363,7 @@ impl IslandVisual {
         let hwnd = self.hwnd;
         batch.Completed(&TypedEventHandler::new(move |_, _| {
             unsafe {
-                let _ = PostMessageW(Some(HWND(hwnd as *mut _)), WM_APP_ANIM_DONE, WPARAM(0), LPARAM(0));
+                let _ = PostMessageW(Some(HWND(hwnd as *mut _)), WM_APP_ANIM_DONE, WPARAM(seq), LPARAM(0));
             }
             Ok(())
         }))?;
@@ -404,10 +423,11 @@ impl IslandVisual {
         self.root.StartAnimation(&HSTRING::from("Opacity"), &fade(c, self.pace, opacity, SLIDE_FADE_MS)?)?;
         batch.End()?;
         if notify {
+            let seq = self.next_anim_gen();
             let hwnd = self.hwnd;
             batch.Completed(&TypedEventHandler::new(move |_, _| {
                 unsafe {
-                    let _ = PostMessageW(Some(HWND(hwnd as *mut _)), WM_APP_ANIM_DONE, WPARAM(0), LPARAM(0));
+                    let _ = PostMessageW(Some(HWND(hwnd as *mut _)), WM_APP_ANIM_DONE, WPARAM(seq), LPARAM(0));
                 }
                 Ok(())
             }))?;

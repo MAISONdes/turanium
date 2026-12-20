@@ -180,6 +180,7 @@ impl NotifPanel {
         for i in items {
             self.store.upsert(i.clone());
         }
+        self.unread = self.unread.min(self.store.items.len());
         self.primed = true;
     }
 
@@ -254,14 +255,14 @@ impl NotifPanel {
             None => p.icon(GLYPH_NOTE, pic, 16.0, theme.subtext),
         }
         let x = pic.x + pic.w + 10.0;
-        let w = r.x + r.w - 94.0 - x;
+        let w = (r.x + r.w - 104.0 - x).max(0.0);
         let title = TextStyle { size: 12.5, weight: 700, color: theme.text, ..TextStyle::default() };
         p.text(&it.title, RectF { x, y: r.y + 8.0, w, h: 18.0 }, &title);
         let body = TextStyle { size: 12.0, color: theme.subtext, ..TextStyle::default() };
         let line = it.body.lines().next().unwrap_or("");
         p.text(line, RectF { x, y: r.y + 28.0, w, h: 18.0 }, &body);
         let age = TextStyle { size: 11.0, color: theme.subtext, align: Align::Right, ..TextStyle::default() };
-        p.text(&relative_time(now, it.at_ms), RectF { x: r.x + r.w - 94.0, y: r.y + 8.0, w: 30.0, h: 18.0 }, &age);
+        p.text(&relative_time(now, it.at_ms), RectF { x: r.x + r.w - 104.0, y: r.y + 8.0, w: 40.0, h: 18.0 }, &age);
         let [mute, close] = card_buttons(r);
         p.icon(GLYPH_MUTE, mute, 11.0, theme.subtext);
         hits.push(HitRegion { rect: mute, action: Action::Notif(NotifAction::Mute(it.id)), drag: false });

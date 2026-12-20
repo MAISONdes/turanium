@@ -450,19 +450,37 @@ impl Panel for TaskPanel {
         }
     }
 
-    fn on_char(&mut self, c: char, _ctx: &mut Ctx) -> bool {
+    fn on_char(&mut self, c: char, ctx: &mut Ctx) -> bool {
         if !self.find.active() {
             return false;
         }
         match c {
             // Esc empties the box, then lets go of it.
             '\u{1b}' if self.find.text.is_empty() => self.find.release(),
-            '\u{1b}' => self.find.text.clear(),
+            '\u{1b}' => self.find.clear(),
             '\r' => {}
-            c => self.find.type_char(c),
+            c => {
+                if !self.find.on_char(c, ctx.hwnd, false) {
+                    return false;
+                }
+            }
         }
         self.search();
         true
+    }
+
+    fn on_key(&mut self, key: windows::Win32::UI::Input::KeyboardAndMouse::VIRTUAL_KEY, ctx: &mut Ctx) -> bool {
+        if !self.find.active() {
+            return false;
+        }
+        let before = self.find.text.clone();
+        if self.find.on_key(key, ctx.hwnd, false) {
+            if self.find.text != before {
+                self.search();
+            }
+            return true;
+        }
+        false
     }
 
     fn holds_open(&self) -> bool {

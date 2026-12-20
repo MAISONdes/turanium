@@ -155,6 +155,45 @@ impl Drop for Tray {
     }
 }
 
+/// Shows a standard text-editing context menu (Cut / Copy / Paste / Select all)
+/// at the cursor and returns the corresponding Ctrl control character.
+pub fn show_edit_menu(hwnd: HWND, dark: bool) -> Option<char> {
+    const ID_CUT: usize = 101;
+    const ID_COPY: usize = 102;
+    const ID_PASTE: usize = 103;
+    const ID_SELECT_ALL: usize = 104;
+    theme_menus(dark);
+    unsafe {
+        let menu = CreatePopupMenu().ok()?;
+        let _ = AppendMenuW(menu, MF_STRING, ID_CUT, &HSTRING::from(format!("{}\tCtrl+X", tr("Cut"))));
+        let _ = AppendMenuW(menu, MF_STRING, ID_COPY, &HSTRING::from(format!("{}\tCtrl+C", tr("Copy"))));
+        let _ = AppendMenuW(menu, MF_STRING, ID_PASTE, &HSTRING::from(format!("{}\tCtrl+V", tr("Paste"))));
+        let _ = AppendMenuW(menu, MF_SEPARATOR, 0, None);
+        let _ = AppendMenuW(menu, MF_STRING, ID_SELECT_ALL, &HSTRING::from(format!("{}\tCtrl+A", tr("Select all"))));
+
+        let mut pt = POINT::default();
+        let _ = GetCursorPos(&mut pt);
+        let _ = SetForegroundWindow(hwnd);
+        let cmd = TrackPopupMenu(
+            menu,
+            TPM_RETURNCMD | TPM_NONOTIFY | TPM_RIGHTBUTTON,
+            pt.x,
+            pt.y,
+            None,
+            hwnd,
+            None,
+        );
+        let _ = DestroyMenu(menu);
+        match cmd.0 as usize {
+            ID_CUT => Some('\u{18}'),
+            ID_COPY => Some('\u{3}'),
+            ID_PASTE => Some('\u{16}'),
+            ID_SELECT_ALL => Some('\u{1}'),
+            _ => None,
+        }
+    }
+}
+
 /// Whether menus should be dark to match `theme` (#22): its words are light.
 pub fn wants_dark_menu(theme: &crate::config::Theme) -> bool {
     let crate::config::Rgba(r, g, b, _) = theme.text;

@@ -23,24 +23,31 @@ pub fn detect(q: &str) -> Option<String> {
         return None;
     }
 
-    // Explicit http:// or https:// scheme needs a non-empty host.
+    // Explicit http:// or https:// scheme needs a valid host (including single-label intranet hosts) and port.
     for prefix in ["https://", "http://"] {
         if let Some(head) = q.get(..prefix.len())
             && head.eq_ignore_ascii_case(prefix)
         {
             let rest = &q[prefix.len()..];
-            let host = rest.split(['/', '?', '#']).next().unwrap_or("");
-            return (!host.is_empty()).then(|| q.to_string());
+            let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+            let (host, port) = split_host_port(authority)?;
+            if !port_ok(port) {
+                return None;
+            }
+            if is_ipv4(host) || has_valid_labels(host, 1) {
+                return Some(q.to_string());
+            }
+            return None;
         }
     }
 
-    // Addresses starting with www.
+    // Addresses starting with www. require at least three labels (e.g. www.example.com).
     if let Some(head) = q.get(..4)
         && head.eq_ignore_ascii_case("www.")
     {
         let authority = q.split(['/', '?', '#']).next().unwrap_or("");
         let (host, port) = split_host_port(authority)?;
-        if host.len() > 4 && has_valid_labels(host) && port_ok(port) {
+        if host.len() > 4 && has_valid_labels(host, 3) && port_ok(port) {
             return Some(format!("https://{q}"));
         }
         return None;
@@ -78,7 +85,7 @@ fn split_host_port(authority: &str) -> Option<(&str, Option<&str>)> {
 fn port_ok(port: Option<&str>) -> bool {
     match port {
         None => true,
-        Some(p) => !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()) && p.parse::<u16>().is_ok(),
+        Some(p) => !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()) && p.parse::<u16>().is_ok_and(|n| n > 0),
     }
 }
 
@@ -96,7 +103,7 @@ fn is_ipv4(host: &str) -> bool {
     count == 4
 }
 
-fn has_valid_labels(host: &str) -> bool {
+fn has_valid_labels(host: &str, min_labels: usize) -> bool {
     let mut count = 0;
     for label in host.split('.') {
         count += 1;
@@ -107,11 +114,11 @@ fn has_valid_labels(host: &str) -> bool {
             return false;
         }
     }
-    count >= 2
+    count >= min_labels
 }
 
 fn is_domain_with_known_tld(host: &str) -> bool {
-    if !has_valid_labels(host) {
+    if !has_valid_labels(host, 2) {
         return false;
     }
     let labels: Vec<&str> = host.split('.').collect();
@@ -211,5 +218,8 @@ mod tests {
         assert_eq!(detect("http://example.pl/docs").as_deref(), Some("http://example.pl/docs"));
         assert_eq!(detect("www.example.sh").as_deref(), Some("https://www.example.sh"));
         assert_eq!(detect("www.example.it").as_deref(), Some("https://www.example.it"));
+        assert_eq!(detect("www.foo"), None);
+        assert_eq!(detect("http://:80"), None);
+        assert_eq!(detect("http://localhost:0"), None);
     }
 }

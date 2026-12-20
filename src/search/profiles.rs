@@ -602,7 +602,7 @@ pub fn launch_and_snap(profile: &Profile, on_launched: impl FnOnce(usize, usize)
         std::thread::sleep(Duration::from_millis(delay_ms));
         let mut snapped: Vec<isize> = Vec::new();
         pending.retain(|p| {
-            let by_pid = p.pid.and_then(arrange::find_window_by_pid);
+            let by_pid = p.pid.and_then(arrange::find_window_by_pid).filter(|h| !p.excluded.contains(h));
             let hwnd = by_pid.or_else(|| {
                 p.stem.as_deref().and_then(|s| arrange::find_window_by_exe_stem(s, &p.excluded))
             });

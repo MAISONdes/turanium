@@ -13,11 +13,13 @@ const DAY_STARTS: u32 = 7;
 const MOST_IN: i64 = 100_000;
 
 /// Words that belong to the time after them.
-const LINKS: [&str; 8] = ["at", "@", "on", "by", "next", "this", "around", "from"];
-const LEADS: [&str; 3] = ["remind me to ", "remind me ", "reminder "];
+const LINKS: [&str; 10] = ["at", "@", "on", "by", "next", "this", "around", "from", "saat", "gelecek"];
+const LEADS: [&str; 5] = ["remind me to ", "remind me ", "reminder ", "hatırlat ", "hatirlat "];
 
 const WEEKDAYS: [&str; 7] = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
+const WEEKDAYS_TR: [&str; 7] = ["pazartesi", "sali", "carsamba", "persembe", "cuma", "cumartesi", "pazar"];
 const MONTHS: [&str; 12] = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+const MONTHS_TR: [&str; 12] = ["ocak", "subat", "mart", "nisan", "mayis", "haziran", "temmuz", "agustos", "eylul", "ekim", "kasim", "aralik"];
 
 /// Why there is no reminder in it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -44,7 +46,10 @@ struct Words<'a> {
 impl<'a> Words<'a> {
     fn new(text: &'a str) -> Self {
         let all: Vec<&str> = text.split_whitespace().collect();
-        let low: Vec<String> = all.iter().map(|w| w.trim_end_matches([',', ';', '!', '?', '.']).to_lowercase()).collect();
+        let low: Vec<String> = all
+            .iter()
+            .map(|w| crate::search::fold(w.trim_end_matches([',', ';', '!', '?', '.'])))
+            .collect();
         Words { used: vec![false; all.len()], all, low }
     }
 
@@ -122,10 +127,10 @@ fn find_clock(w: &mut Words) -> Option<(usize, Clock)> {
             return Some((i, c));
         }
     }
-    // "at 6", unless more follows it ("at 5 Park Street").
+    // "at 6" / "saat 6", unless more follows it ("at 5 Park Street").
     for i in (1..w.low.len()).rev() {
         let ends = i + 1 == w.low.len() || w.used[i + 1];
-        if ends && !w.used[i] && matches!(w.before(i), "at" | "@") {
+        if ends && !w.used[i] && matches!(w.before(i), "at" | "@" | "saat") {
             if let Some(c) = clock(w.at(i), true) {
                 w.take(i, 1);
                 return Some((i, c));
@@ -135,32 +140,65 @@ fn find_clock(w: &mut Words) -> Option<(usize, Clock)> {
     None
 }
 
-/// "in 10 minutes", "in 2h", "in half an hour", "in 3 days": minutes from now.
+/// "in 10 minutes", "in 2h", "in half an hour", "in 3 days",
+/// "10 dk sonra", "2 saat sonra", "yarım saat sonra": minutes from now.
 fn find_in(w: &mut Words) -> Option<i64> {
     for i in 0..w.low.len().saturating_sub(1) {
-        if w.at(i) != "in" {
+        if w.at(i) == "in" {
+            if w.at(i + 1) == "half" && w.at(i + 2) == "an" && w.at(i + 3) == "hour" {
+                w.take(i, 4);
+                return Some(30);
+            }
+            let (number, unit) = w.at(i + 1).split_at(w.at(i + 1).find(|c: char| !c.is_ascii_digit()).unwrap_or(w.at(i + 1).len()));
+            let (n, unit, words) = match (number, unit) {
+                ("", "a" | "an" | "one") => (1, w.at(i + 2), 3),
+                ("", _) => continue,
+                (n, "") => (n.parse().unwrap_or(0), w.at(i + 2), 3),
+                (n, unit) => (n.parse().unwrap_or(0), unit, 2),
+            };
+            let each = match unit {
+                "m" | "min" | "mins" | "minute" | "minutes" => 1,
+                "h" | "hr" | "hrs" | "hour" | "hours" => 60,
+                "d" | "day" | "days" => DAY_MIN,
+                "week" | "weeks" => 7 * DAY_MIN,
+                _ => continue,
+            };
+            if (1..=MOST_IN).contains(&n) {
+                w.take(i, words);
+                return Some(n * each);
+            }
+        }
+    }
+    // Turkish postposition: "yarım saat sonra", "5 dk sonra", "2 saat sonra", "3 gün sonra", "1 hafta sonra".
+    for i in 1..w.low.len() {
+        if w.at(i) != "sonra" {
             continue;
         }
-        if w.at(i + 1) == "half" && w.at(i + 2) == "an" && w.at(i + 3) == "hour" {
-            w.take(i, 4);
+        if i >= 2 && w.at(i - 2) == "yarim" && w.at(i - 1) == "saat" {
+            w.take(i - 2, 3);
             return Some(30);
         }
-        let (number, unit) = w.at(i + 1).split_at(w.at(i + 1).find(|c: char| !c.is_ascii_digit()).unwrap_or(w.at(i + 1).len()));
-        let (n, unit, words) = match (number, unit) {
-            ("", "a" | "an" | "one") => (1, w.at(i + 2), 3),
-            ("", _) => continue,
-            (n, "") => (n.parse().unwrap_or(0), w.at(i + 2), 3),
-            (n, unit) => (n.parse().unwrap_or(0), unit, 2),
+        // Attached form: "5dk sonra", "2saat sonra"
+        let prev = w.at(i - 1);
+        let split = prev.find(|c: char| !c.is_ascii_digit()).unwrap_or(prev.len());
+        let (start, n, unit, count) = if split > 0 && split < prev.len() {
+            (i - 1, prev[..split].parse::<i64>().unwrap_or(0), &prev[split..], 2)
+        } else if i >= 2 {
+            let num_word = w.at(i - 2);
+            let n = if num_word == "bir" { 1 } else { num_word.parse::<i64>().unwrap_or(0) };
+            (i - 2, n, prev, 3)
+        } else {
+            continue;
         };
         let each = match unit {
-            "m" | "min" | "mins" | "minute" | "minutes" => 1,
-            "h" | "hr" | "hrs" | "hour" | "hours" => 60,
-            "d" | "day" | "days" => DAY_MIN,
-            "week" | "weeks" => 7 * DAY_MIN,
+            "dk" | "dak" | "dakika" | "m" | "min" => 1,
+            "sa" | "saat" | "h" => 60,
+            "gun" | "d" => DAY_MIN,
+            "hafta" => 7 * DAY_MIN,
             _ => continue,
         };
         if (1..=MOST_IN).contains(&n) {
-            w.take(i, words);
+            w.take(start, count);
             return Some(n * each);
         }
     }
@@ -191,10 +229,14 @@ fn find_day(w: &mut Words, time: Option<usize>, today: Day) -> Option<(Day, bool
         if w.used[i] {
             continue;
         }
+        if w.at(i) == "bu" && w.at(i + 1) == "aksam" && !w.used.get(i + 1).copied().unwrap_or(true) {
+            w.take(i, 2);
+            return Some((today, true));
+        }
         let ahead = match w.at(i) {
-            "today" => Some((0, false)),
-            "tonight" => Some((0, true)),
-            "tomorrow" | "tmrw" | "tmr" => Some((1, false)),
+            "today" | "bugun" => Some((0, false)),
+            "tonight" | "aksam" => Some((0, true)),
+            "tomorrow" | "tmrw" | "tmr" | "yarin" => Some((1, false)),
             _ => None,
         };
         if let Some((n, tonight)) = ahead {
@@ -202,8 +244,11 @@ fn find_day(w: &mut Words, time: Option<usize>, today: Day) -> Option<(Day, bool
             return Some((Day::from_number(today.number() + n), tonight));
         }
         let by_time = time.is_some_and(|_| (i > 0 && w.used[i - 1]) || w.used.get(i + 1) == Some(&true));
-        let led = matches!(w.before(i), "on" | "next" | "this" | "by");
-        if let Some(n) = named(&WEEKDAYS, w.at(i)).filter(|n| WEEKDAYS[*n] == w.at(i) || by_time || led) {
+        let led = matches!(w.before(i), "on" | "next" | "this" | "by" | "gelecek");
+        let weekday = named(&WEEKDAYS, w.at(i))
+            .filter(|n| WEEKDAYS[*n] == w.at(i) || by_time || led)
+            .or_else(|| named(&WEEKDAYS_TR, w.at(i)).filter(|n| WEEKDAYS_TR[*n] == w.at(i) || by_time || led));
+        if let Some(n) = weekday {
             let on = (n as i64 - i64::from(today.weekday())).rem_euclid(7);
             w.take(i, 1);
             // "Next" and a day is never today.
@@ -211,7 +256,8 @@ fn find_day(w: &mut Words, time: Option<usize>, today: Day) -> Option<(Day, bool
         }
         for (m, d) in [(i, i + 1), (i + 1, i)] {
             let free = !w.used.get(m).is_none_or(|u| *u) && !w.used.get(d).is_none_or(|u| *u);
-            if let (true, Some(month), Some(day)) = (free, named(&MONTHS, w.at(m)), day_number(w.at(d))) {
+            let month = named(&MONTHS, w.at(m)).or_else(|| named(&MONTHS_TR, w.at(m)));
+            if let (true, Some(month), Some(day)) = (free, month, day_number(w.at(d))) {
                 let date = next_date(month as u8 + 1, day, today)?;
                 w.take(i, 2);
                 return Some((date, false));
@@ -305,6 +351,19 @@ mod tests {
         assert_eq!(got("new year midnight"), is("New year", 1, "0:00"));
         assert_eq!(got("pills, 8.15 p.m."), is("Pills", 0, "20:15"));
         assert_eq!(got("6pm"), is("Reminder", 0, "18:00"));
+    }
+
+    #[test]
+    fn turkish_dates_and_relative_times_work() {
+        assert_eq!(got("yarın toplantı"), is("Toplantı", 1, "9:00"));
+        assert_eq!(got("yarin saat 15:30 disci"), is("Disci", 1, "15:30"));
+        assert_eq!(got("bugün 18:00 spor"), is("Spor", 0, "18:00"));
+        assert_eq!(got("bu akşam film"), is("Film", 0, "20:00"));
+        assert_eq!(got("cuma 14:00 sunum"), is("Sunum", 4, "14:00"));
+        assert_eq!(got("15 ocak fatura"), is("Fatura", 39, "9:00"));
+        assert_eq!(got("5 dk sonra çayı kapat"), is("Çayı kapat", 0, "14:10"));
+        assert_eq!(got("2 saat sonra ara"), is("Ara", 0, "16:05"));
+        assert_eq!(got("yarım saat sonra mola"), is("Mola", 0, "14:35"));
     }
 
     #[test]

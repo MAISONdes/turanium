@@ -787,7 +787,10 @@ impl ControlsPanel {
         if let Some(e) = &st.error {
             let et = TextStyle { size: 11.0, color: DANGER, align: Align::Right, ..TextStyle::default() };
             let x = lr.x + lr.w + 12.0;
-            p.text(tr(e), RectF { x, w: foot.x + foot.w - 36.0 - x, ..foot }, &et);
+            let w = (foot.x + foot.w - 36.0 - x).max(0.0);
+            if w > 0.0 {
+                p.text(tr(e), RectF { x, w, ..foot }, &et);
+            }
         }
         if matches!(kind, DetailKind::Wifi | DetailKind::Bluetooth | DetailKind::Cast) {
             let rr = RectF { x: foot.x + foot.w - 26.0, w: 26.0, ..foot };
@@ -823,9 +826,19 @@ impl ControlsPanel {
             y += DETAIL_ROW_H + 4.0;
         }
         p.pop_clip();
-        // Rows scrolled out of view must not take clicks.
+        // Rows scrolled out of view must not take clicks; clip partial rows to `list`.
         let tail: Vec<HitRegion> = hits.split_off(first_hit);
-        hits.extend(tail.into_iter().filter(|h| h.rect.y + h.rect.h > list.y && h.rect.y < list.y + list.h));
+        hits.extend(tail.into_iter().filter_map(|mut h| {
+            let top = h.rect.y.max(list.y);
+            let bot = (h.rect.y + h.rect.h).min(list.y + list.h);
+            if bot > top {
+                h.rect.y = top;
+                h.rect.h = bot - top;
+                Some(h)
+            } else {
+                None
+            }
+        }));
     }
 
     fn draw_tiles(&self, p: &mut Painter, r: RectF, st: &ControlsState, hits: &mut Vec<HitRegion>) {

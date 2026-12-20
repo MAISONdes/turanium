@@ -65,6 +65,11 @@ struct Shared {
     rects: Mutex<Vec<(TrayId, RectI)>>,
     /// Set by `stop`; any other `WM_CLOSE` is not ours to act on.
     stopping: AtomicBool,
+    /// Ensures at most one background `tray-held` worker thread exists.
+    held_started: AtomicBool,
+    /// Signals the running `tray-held` worker to rerun the startup adoption schedule
+    /// (for example after Explorer restarts).
+    readopt: AtomicBool,
     tx: EventSender,
 }
 
@@ -107,6 +112,8 @@ impl TrayHost {
             store: Mutex::new(TrayStore::default()),
             rects: Mutex::new(Vec::new()),
             stopping: AtomicBool::new(false),
+            held_started: AtomicBool::new(false),
+            readopt: AtomicBool::new(false),
             tx,
         });
         let (ready_tx, ready_rx) = mpsc::channel::<Result<isize, String>>();
@@ -141,24 +148,58 @@ impl TrayHost {
     /// ones only Windows' taskbar has (see `held`), and asks their apps where
     /// the clicks go.
     pub fn adopt_missing_later(&self) {
+        if self.shared.held_started.swap(true, Ordering::SeqCst) {
+            self.shared.readopt.store(true, Ordering::SeqCst);
+            return;
+        }
         let (shared, hwnd) = (self.shared.clone(), self.hwnd);
+        let sleep_interruptible = |dur: Duration, shared: &Shared| -> bool {
+            let step = Duration::from_millis(500);
+            let mut left = dur;
+            while !left.is_zero() {
+                if shared.stopping.load(Ordering::SeqCst) || shared.readopt.load(Ordering::SeqCst) {
+                    return false;
+                }
+                let s = left.min(step);
+                std::thread::sleep(s);
+                left = left.saturating_sub(s);
+            }
+            !shared.stopping.load(Ordering::SeqCst)
+        };
         let spawned = std::thread::Builder::new().name("tray-held".into()).spawn(move || {
-            for wait in ADOPT_AFTER {
-                std::thread::sleep(wait);
+            loop {
+                shared.readopt.store(false, Ordering::SeqCst);
+                let mut restarted = false;
+                for wait in ADOPT_AFTER {
+                    if !sleep_interruptible(wait, &shared) {
+                        if shared.stopping.load(Ordering::SeqCst) {
+                            return;
+                        }
+                        restarted = true;
+                        break;
+                    }
+                    adopt_missing(&shared);
+                    ask_silent(&shared, HWND(hwnd as *mut _));
+                }
+                if restarted {
+                    continue;
+                }
+                while !shared.stopping.load(Ordering::SeqCst) {
+                    if !sleep_interruptible(FOLLOW_EVERY, &shared) {
+                        if shared.stopping.load(Ordering::SeqCst) {
+                            return;
+                        }
+                        break;
+                    }
+                    follow_explorer(&shared, HWND(hwnd as *mut _));
+                }
                 if shared.stopping.load(Ordering::SeqCst) {
                     return;
-                }
-                adopt_missing(&shared);
-                ask_silent(&shared, HWND(hwnd as *mut _));
-            }
-            while !shared.stopping.load(Ordering::SeqCst) {
-                std::thread::sleep(FOLLOW_EVERY);
-                if !shared.stopping.load(Ordering::SeqCst) {
-                    follow_explorer(&shared, HWND(hwnd as *mut _));
                 }
             }
         });
         if let Err(e) = spawned {
+            self.shared.held_started.store(false, Ordering::SeqCst);
             log::debug(&format!("tray: held icons skipped: {e}"));
         }
     }

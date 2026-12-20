@@ -266,8 +266,8 @@ impl Panel for NotesPanel {
         true
     }
 
-    fn on_key(&mut self, key: VIRTUAL_KEY, _ctx: &mut Ctx) -> bool {
-        let meant = self.text.keys.active() && self.text.on_key(key);
+    fn on_key(&mut self, key: VIRTUAL_KEY, ctx: &mut Ctx) -> bool {
+        let meant = self.text.keys.active() && self.text.on_key(key, ctx.hwnd);
         self.written();
         meant
     }

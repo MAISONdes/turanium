@@ -649,13 +649,15 @@ impl Host {
             MenuCmd::EndTask(key) => {
                 if let Some(g) = find(&key) {
                     self.end_task(&groups[g]);
-                    self.sweep_tray_soon(self.bars[i].hwnd);
+                    if let Some(b) = self.bars.get(i) {
+                        self.sweep_tray_soon(b.hwnd);
+                    }
                 }
             }
             MenuCmd::Open(key) => {
                 if let Some(g) = find(&key) {
-                    let anchor = self.bars[i].part_on_screen(BarHit::More);
-                    self.click_task(i, g, anchor);
+                    let Some(anchor) = self.bars.get(i).and_then(|b| b.part_on_screen(BarHit::More)) else { return };
+                    self.click_task(i, g, Some(anchor));
                 }
             }
             MenuCmd::Run(c) => self.tx.send(AppEvent::Run(c)),
@@ -664,8 +666,10 @@ impl Host {
             MenuCmd::Language(hkl) => {
                 lang::switch_to(self.lang_target, hkl);
                 // The app takes it a moment later; the label follows then.
-                unsafe {
-                    SetTimer(Some(self.bars[i].hwnd), TIMER_LANG, LANG_MS, None);
+                if let Some(b) = self.bars.get(i) {
+                    unsafe {
+                        SetTimer(Some(b.hwnd), TIMER_LANG, LANG_MS, None);
+                    }
                 }
             }
         }

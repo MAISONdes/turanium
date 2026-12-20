@@ -159,7 +159,8 @@ impl Host {
             let busy = self.in_use(i);
             let next = self.bars[i].hiding.set_cover(cover, busy).set_panel(panel_here(&screen.id), busy);
             self.apply_hiding(i, next);
-            let full = wants_full(self.cfg.width, here.iter().any(|s| s.maximised));
+            let above_desktop = here.split(|w| monitors::is_desktop(&w.class)).next().unwrap_or_default();
+            let full = wants_full(self.cfg.width, above_desktop.iter().any(|s| s.maximised));
             if self.bars[i].full != full {
                 self.bars[i].full = full;
                 // Flat on the edge it keeps a thinner strip (#37).

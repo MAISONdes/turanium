@@ -795,3 +795,6 @@ Visible tabs	可见选项卡
 Shortcuts	快捷键
 Visible tabs, shortcuts and widgets	可见选项卡、快捷键和小组件
 Click Set up and approve the administrator prompt once.	点击“设置”，并以管理员身份批准一次。
+Cut	剪切
+Paste	粘贴
+Select all	全选

@@ -134,6 +134,7 @@ Ctrl+Print Screen
 Ctrl+Shift+Enter as administrator
 Ctrl+Shift+S
 Ctrl+Space
+Cut
 DISK
 Daily
 Dark mode
@@ -427,6 +428,7 @@ Over maximised windows
 PC screen only
 Paired
 Partly cloudy
+Paste
 Paste link
 Paste on click
 Pause notch
@@ -492,6 +494,7 @@ Search on the dock
 Search the web for “{}”
 Second screen only
 Secured
+Select all
 Set brightness to {}%
 Set up
 Set volume to {}%

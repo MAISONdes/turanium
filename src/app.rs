@@ -597,7 +597,8 @@ impl App {
     /// Asks Windows for the keys in the settings.
     fn update_hotkeys(&mut self) {
         let hwnd = self.hwnd();
-        let mut refused = Vec::new();
+        let mut refused_warn = Vec::new();
+        let mut any_refused = false;
         let win_keys = self.cfg.current.windows.keys;
         for job in JOBS {
             let has = |id| self.panels.iter().any(|p| p.id() == id);
@@ -612,16 +613,27 @@ impl App {
             };
             if !self.hotkeys.set(hwnd, job, key) {
                 log::debug(&format!("hotkey {key} could not be registered for {job:?}"));
+                any_refused = true;
                 if !job.is_window() || self.win_keys_warn {
-                    refused.push(key);
+                    refused_warn.push(key);
                 }
             }
         }
-        for key in self.refused.note(&refused) {
+        let mut warned_win = false;
+        for key in self.refused.note(&refused_warn) {
+            let label = key.to_string();
+            if label.starts_with("Ctrl+Alt+") || label.starts_with("Alt+Win+") {
+                if warned_win {
+                    continue;
+                }
+                warned_win = true;
+            }
             self.push_popup(PopupKind::Error(trf("{} is taken by another app. Pick other keys in Settings, Tabs.", &[&key])));
         }
+        // Keep retrying refused window hotkeys silently (e.g. during Restart) even when not warning.
+        let wait_ms = self.refused.wait().or_else(|| any_refused.then_some(3_000));
         unsafe {
-            match self.refused.wait() {
+            match wait_ms {
                 Some(ms) => {
                     SetTimer(Some(hwnd), TIMER_KEYS, ms, None);
                 }
@@ -633,21 +645,33 @@ impl App {
     }
 
     /// Captures the foreground window before the island opens for Search window commands.
+    /// When `preserve_if_own` is true (tab switching inside an already-open island),
+    /// keeps the previously captured target instead of wiping it with 0.
     fn capture_prev_window(&self) {
+        self.capture_prev_window_inner(false);
+    }
+
+    fn capture_prev_window_inner(&self, preserve_if_own: bool) {
         let fg = arrange::foreground_window();
-        // Clear any stale handle when our own window (Settings, dock menu) is in front.
-        let target = if !arrange::is_own_window(fg) && arrange::is_valid_target(fg) { fg } else { 0 };
+        if arrange::is_own_window(fg) {
+            if !preserve_if_own {
+                arrange::set_target(0);
+            }
+            return;
+        }
+        let target = if arrange::is_valid_target(fg) { fg } else { 0 };
         arrange::set_target(target);
     }
 
     fn arrange_foreground(&self, action: arrange::Action) {
         let fg = arrange::foreground_window();
-        if fg == 0 {
+        let target = if arrange::is_own_window(fg) { arrange::target() } else { fg };
+        if target == 0 {
             return;
         }
         // Run off the UI thread so a hung target process cannot stall our message loop.
         crate::net::spawn("window-arrange", move || {
-            if let Err(e) = arrange::apply(fg, action) {
+            if let Err(e) = arrange::apply(target, action) {
                 log::debug(&format!("window {action:?} skipped: {e}"));
             }
         });
@@ -1185,6 +1209,8 @@ impl App {
         self.dragging = None;
         self.press = None;
         self.pressed_in = false;
+        self.ime_typed.clear();
+        self.half_char = None;
         unsafe {
             let _ = KillTimer(Some(self.hwnd()), TIMER_TICK);
         }
@@ -1246,7 +1272,9 @@ impl App {
         if idx == self.active {
             return;
         }
-        self.capture_prev_window();
+        self.ime_typed.clear();
+        self.half_char = None;
+        self.capture_prev_window_inner(true);
         self.with_active(|p, ctx| p.on_close(ctx));
         if !matches!(self.tab_drag, Some((_, _, true))) {
             self.tab_slide.start(self.active, idx, Self::now_ms());
@@ -1873,7 +1901,9 @@ impl App {
                 Some(LRESULT(0))
             }
             WM_APP_ANIM_DONE => {
-                self.finish_shrink();
+                if self.visual.is_current_anim(wparam.0) {
+                    self.finish_shrink();
+                }
                 Some(LRESULT(0))
             }
             WM_APP_FOREGROUND => {
@@ -2084,11 +2114,11 @@ impl App {
             WM_HOTKEY => {
                 match Job::from_id(wparam.0) {
                     Some(Job::Search) if self.picker.is_none() => self.toggle_search(),
-                    Some(Job::Screenshot) => self.take_shot(false),
-                    Some(Job::WinLeft) => self.arrange_foreground(arrange::Action::LeftHalf),
-                    Some(Job::WinRight) => self.arrange_foreground(arrange::Action::RightHalf),
-                    Some(Job::WinMaximize) => self.arrange_foreground(arrange::Action::Maximize),
-                    Some(Job::WinCenter) => self.arrange_foreground(arrange::Action::Center),
+                    Some(Job::Screenshot) if !self.paused => self.take_shot(false),
+                    Some(Job::WinLeft) if !self.paused => self.arrange_foreground(arrange::Action::LeftHalf),
+                    Some(Job::WinRight) if !self.paused => self.arrange_foreground(arrange::Action::RightHalf),
+                    Some(Job::WinMaximize) if !self.paused => self.arrange_foreground(arrange::Action::Maximize),
+                    Some(Job::WinCenter) if !self.paused => self.arrange_foreground(arrange::Action::Center),
                     _ => {}
                 }
                 Some(LRESULT(0))
@@ -2327,9 +2357,24 @@ impl App {
                 }
                 Some(LRESULT(0))
             }
-            // The tray icon's menu, also when that icon is hidden (#22).
+            // Right-clicking in an active text field shows Cut/Copy/Paste/Select all;
+            // elsewhere it shows the tray icon's menu (#22).
             WM_RBUTTONUP => {
-                self.show_app_menu();
+                let (_, y) = self.island_px(lparam);
+                let y_dip = y as f32 / self.monitor.scale;
+                let in_editor = self.size == SizeClass::Expanded
+                    && y_dip >= TAB_ROW_HEIGHT
+                    && self.panels[self.active].holds_open();
+                if in_editor {
+                    let dark = crate::window::tray::wants_dark_menu(self.cfg.current.active_theme());
+                    if let Some(ctrl_ch) = crate::window::tray::show_edit_menu(self.hwnd(), dark)
+                        && self.with_active(|p, ctx| p.on_char(ctrl_ch, ctx))
+                    {
+                        self.redraw();
+                    }
+                } else {
+                    self.show_app_menu();
+                }
                 Some(LRESULT(0))
             }
             WM_APP_TRAY => {

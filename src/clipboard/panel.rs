@@ -525,7 +525,7 @@ impl Panel for ClipPanel {
             ClipAction::SkipApp(id) => {
                 let Some(app) = self.store.items.iter().find(|i| i.id == *id).and_then(|i| i.app.clone()) else { return true };
                 let mut skip = ctx.cfg.clipboard.skip_apps.clone();
-                if !skip.contains(&app) {
+                if !skip.iter().any(|s| s.eq_ignore_ascii_case(&app)) {
                     skip.push(app.clone());
                 }
                 if let Err(e) = crate::settings::edit::save_key("clipboard", "skip_apps", &crate::settings::edit::toml_array(&skip)) {
@@ -561,7 +561,9 @@ impl Panel for ClipPanel {
                 self.clear_armed = None;
                 let files = self.store.clear_unpinned();
                 self.delete_files(files);
-                self.thumbs.retain(|_, _| false);
+                // Keep thumbnails for pinned items so they don't vanish until reopen.
+                let kept_ids: std::collections::HashSet<u64> = self.store.items.iter().map(|i| i.id).collect();
+                self.thumbs.retain(|id, _| kept_ids.contains(id));
                 self.dirty = true;
                 self.save(true);
             }
@@ -577,7 +579,8 @@ impl Panel for ClipPanel {
         }
         if self.max_items != ctx.cfg.clipboard.max_items {
             self.max_items = ctx.cfg.clipboard.max_items;
-            self.store.set_max(self.max_items);
+            let pruned = self.store.set_max(self.max_items);
+            self.delete_files(pruned);
         }
         match watch::read(ctx.hwnd, self.paused, ctx.cfg.clipboard.capture_private, &ctx.cfg.clipboard.skip_apps) {
             Some((c, private, app)) => {
@@ -591,7 +594,7 @@ impl Panel for ClipPanel {
         }
     }
 
-    fn on_char(&mut self, c: char, _ctx: &mut Ctx) -> bool {
+    fn on_char(&mut self, c: char, ctx: &mut Ctx) -> bool {
         if !self.search.active() {
             return false;
         }
@@ -599,9 +602,30 @@ impl Panel for ClipPanel {
             self.search.release();
             return true;
         }
-        self.search.type_char(c);
-        self.scroll = 0.0;
-        true
+        let before = self.search.text.clone();
+        let changed = self.search.on_char(c, ctx.hwnd, false);
+        if self.search.text != before {
+            self.scroll = 0.0;
+        }
+        changed
+    }
+
+    fn on_key(&mut self, key: windows::Win32::UI::Input::KeyboardAndMouse::VIRTUAL_KEY, ctx: &mut Ctx) -> bool {
+        if !self.search.active() {
+            return false;
+        }
+        let before = self.search.text.clone();
+        if self.search.on_key(key, ctx.hwnd, false) {
+            if self.search.text != before {
+                self.scroll = 0.0;
+            }
+            return true;
+        }
+        false
+    }
+
+    fn holds_open(&self) -> bool {
+        self.search.has_keyboard()
     }
 
     fn on_wheel(&mut self, delta: i32) -> bool {

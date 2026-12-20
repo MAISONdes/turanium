@@ -177,6 +177,16 @@ pub fn parse_query(q: &str) -> Option<SnippetQuery> {
     Some(SnippetQuery::Search(trimmed.to_string()))
 }
 
+/// Returns the live expanded value for a built-in dynamic snippet key at `dt`,
+/// unless a user snippet overrides that key.
+pub fn live_value(key: &str, user: &[Snippet], dt: LocalDateTime) -> Option<String> {
+    let fk = fold(key);
+    if user.iter().any(|s| normalize_key(&s.key).is_some_and(|k| fold(&k) == fk)) {
+        return None;
+    }
+    dynamic_snippets(dt).into_iter().find(|(k, _)| fold(k) == fk).map(|(_, v)| v)
+}
+
 /// Built-in dynamic date and time snippets in Turkish and English.
 pub fn dynamic_snippets(dt: LocalDateTime) -> [(&'static str, String); 6] {
     let tr_date = format!("{:02}.{:02}.{:04}", dt.day, dt.month, dt.year);

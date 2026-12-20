@@ -149,12 +149,17 @@ const SAME_NAME: usize = 2;
 
 /// How well `name` answers `query`, lower being better; `None`: not at all.
 pub fn score(name: &str, query: &str) -> Option<u32> {
-    let (name, query) = (name.to_lowercase(), query.trim().to_lowercase());
+    let query_trim = query.trim();
+    if query_trim.is_empty() {
+        return None;
+    }
+    let exact_same = name.to_lowercase() == query_trim.to_lowercase();
+    let (name, query) = (fold(name), fold(query_trim));
     if query.is_empty() {
         return None;
     }
     if name == query {
-        return Some(0);
+        return Some(if exact_same { 0 } else { 1 });
     }
     if name.starts_with(&query) {
         return Some(10);
@@ -192,10 +197,7 @@ fn local_page(lang: Lang, query: &str) -> Option<&'static str> {
     if lang == Lang::En {
         return None;
     }
-    let mut q = query.trim().to_lowercase();
-    if lang == Lang::Tr {
-        q = q.replace("i\u{307}", "i");
-    }
+    let q = if lang == Lang::Tr { fold(query) } else { query.trim().to_lowercase() };
     match (lang, q.as_str()) {
         (Lang::ZhCn, "卸载软件") => Some("Installed apps"),
         (Lang::ZhCn, "分辨率") => Some("Display"),
@@ -287,14 +289,14 @@ fn local_page(lang: Lang, query: &str) -> Option<&'static str> {
         (Lang::De, "energiesparmodus") => Some("Power and battery"),
         (Lang::De, "schriftgröße") => Some("Text size"),
         (Lang::De, "zeitzone") => Some("Date and time"),
-        (Lang::Tr, "program kaldır") => Some("Installed apps"),
-        (Lang::Tr, "ekran çözünürlüğü") => Some("Display"),
+        (Lang::Tr, "program kaldir") => Some("Installed apps"),
+        (Lang::Tr, "ekran cozunurlugu") => Some("Display"),
         (Lang::Tr, "koyu mod") => Some("Colors"),
-        (Lang::Tr, "duvar kağıdı") => Some("Background"),
-        (Lang::Tr, "ses çıkışı") => Some("Sound"),
-        (Lang::Tr, "kablosuz ağ") => Some("Wi-Fi"),
+        (Lang::Tr, "duvar kagidi") => Some("Background"),
+        (Lang::Tr, "ses cikisi") => Some("Sound"),
+        (Lang::Tr, "kablosuz ag") => Some("Wi-Fi"),
         (Lang::Tr, "pil tasarrufu") => Some("Power and battery"),
-        (Lang::Tr, "yazı boyutu") => Some("Text size"),
+        (Lang::Tr, "yazi boyutu") => Some("Text size"),
         (Lang::Tr, "saat dilimi") => Some("Date and time"),
         _ => None,
     }
@@ -408,22 +410,26 @@ fn rank_all_in(
     let link = url::detect(query).map(|addr| Found { name: trf("Open {}", &[&addr]), detail: k!("Link").into(), target: Target::Link(addr) });
     let answer = calc::eval(query).map(|v| Found { name: format!("= {}", calc::shown(v)), detail: k!("Copy").into(), target: Target::Answer(calc::shown(v)) });
     let cmds = commands::rows(query, state);
-    // Commands sit after apps and settings pages, and ahead of files and web search.
+    // Commands sit after strong app/settings matches (exact, prefix, or word start)
+    // and ahead of weak substring matches, files, and web search so commands are never
+    // pushed past MOST by incidental substring hits.
     let body: Vec<Found> = if cmds.is_empty() {
         let mut all: Vec<(u32, Found)> = of_apps.chain(of_pages).chain(of_files).collect();
         // Equals keep their order (files: the newest first).
         all.sort_by_key(|(s, _)| *s);
         all.into_iter().map(|(_, f)| f).take(MOST).collect()
     } else {
-        let mut ahead: Vec<(u32, Found)> = of_apps.chain(of_pages).collect();
+        const STRONG_CUTOFF: u32 = 20 + PAGE_AFTER;
+        let (mut ahead, mut weak): (Vec<(u32, Found)>, Vec<(u32, Found)>) =
+            of_apps.chain(of_pages).partition(|(s, _)| *s <= STRONG_CUTOFF);
         ahead.sort_by_key(|(s, _)| *s);
-        let mut after: Vec<(u32, Found)> = of_files.collect();
-        after.sort_by_key(|(s, _)| *s);
+        weak.extend(of_files);
+        weak.sort_by_key(|(s, _)| *s);
         ahead
             .into_iter()
             .map(|(_, f)| f)
             .chain(cmds)
-            .chain(after.into_iter().map(|(_, f)| f))
+            .chain(weak.into_iter().map(|(_, f)| f))
             .take(MOST)
             .collect()
     };

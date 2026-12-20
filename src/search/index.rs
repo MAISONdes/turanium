@@ -38,7 +38,17 @@ fn joins(c: char) -> bool {
 /// The words of `query` that can be asked for: letters, digits and the signs
 /// in words only, so nothing typed can change the question.
 fn words(query: &str) -> Vec<String> {
-    query.split(|c: char| !c.is_alphanumeric() && !joins(c)).filter(|w| !w.is_empty()).map(str::to_lowercase).collect()
+    query
+        .split(|c: char| !c.is_alphanumeric() && !joins(c))
+        .filter(|w| !w.is_empty())
+        // `'İ'.to_lowercase()` emits `'i' + U+0307`, which breaks Windows Search CONTAINS matching.
+        .map(|w| w.to_lowercase().replace('\u{307}', ""))
+        .collect()
+}
+
+/// True when `query` has enough characters to query Windows Search.
+pub fn has_query(query: &str) -> bool {
+    question(query).is_some()
 }
 
 /// The question for the index, or `None` when too little was typed.

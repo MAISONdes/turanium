@@ -128,10 +128,23 @@ pub fn app_list() -> Vec<(String, String)> {
     }
 }
 
-/// Opens the folder `path` is in, with it selected.
-pub fn show_in_folder(path: &str) {
+/// Spawns a background thread with STA COM initialised for Win32 Shell APIs
+/// (`ShellExecuteExW`, `SHOpenFolderAndSelectItems`, etc.).
+pub fn spawn_sta(name: &str, f: impl FnOnce() + Send + 'static) {
+    let spawned = std::thread::Builder::new().name(name.into()).spawn(move || {
+        let _com = StaCom::enter();
+        f();
+    });
+    if let Err(e) = spawned {
+        log::debug(&format!("{name} thread failed: {e}"));
+    }
+}
+
+/// Opens the folder `path` is in, with it selected. Returns `false` on error.
+pub fn show_in_folder(path: &str) -> bool {
     let shown = || -> Result<()> {
         unsafe {
+            let _ = AllowSetForegroundWindow(ASFW_ANY);
             let item: IShellItem = SHCreateItemFromParsingName(&HSTRING::from(path), None)?;
             let list = SHGetIDListFromObject(&item)?;
             let done = SHOpenFolderAndSelectItems(list, None, 0);
@@ -139,8 +152,12 @@ pub fn show_in_folder(path: &str) {
             done
         }
     };
-    if let Err(e) = shown() {
-        log::debug(&format!("showing a file in its folder failed: {e}"));
+    match shown() {
+        Ok(()) => true,
+        Err(e) => {
+            log::debug(&format!("showing a file in its folder failed: {e}"));
+            false
+        }
     }
 }
 

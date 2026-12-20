@@ -795,3 +795,6 @@ Visible tabs	दिखने वाले टैब
 Shortcuts	शॉर्टकट
 Visible tabs, shortcuts and widgets	दिखने वाले टैब, शॉर्टकट और विजेट
 Click Set up and approve the administrator prompt once.	“सेट अप करें” चुनें और एक बार व्यवस्थापक की अनुमति दें।
+Cut	काटें
+Paste	पेस्ट करें
+Select all	सभी चुनें

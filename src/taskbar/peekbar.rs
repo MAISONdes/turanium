@@ -102,11 +102,18 @@ impl Host {
 
     pub(super) fn close_peek(&mut self) {
         let Some(p) = self.peek.take() else { return };
+        if let Some(b) = self.bars.get(p.bar) {
+            unsafe {
+                let _ = KillTimer(Some(b.hwnd), TIMER_PEEK);
+            }
+        }
         // The dock stayed as it was for them (see `on_bar_left`).
         let left = self.bars.get(p.bar).is_some_and(|b| !pointer_in(b.rect));
         if left && self.hover.is_none() {
             self.move_lens(p.bar, None);
-            self.bars[p.bar].show_hover(None, &self.theme);
+            if let Some(b) = self.bars.get_mut(p.bar) {
+                b.show_hover(None, &self.theme);
+            }
         }
     }
 
@@ -164,11 +171,14 @@ impl Host {
     /// The pointer stayed on a button it crossed: its previews show now,
     /// unless it went on into the previews.
     pub(super) fn on_aim_timer(&mut self, i: usize) {
-        unsafe {
-            let _ = KillTimer(Some(self.bars[i].hwnd), TIMER_AIM);
+        if let Some(bar) = self.bars.get(i) {
+            unsafe {
+                let _ = KillTimer(Some(bar.hwnd), TIMER_AIM);
+            }
         }
         let Some((b, g)) = self.aim_wait.take() else { return };
-        let still = self.hover == Some((self.bars[b].hwnd.0 as isize, BarHit::Task(g)));
+        let Some(bar) = self.bars.get(b) else { return };
+        let still = self.hover == Some((bar.hwnd.0 as isize, BarHit::Task(g)));
         if still && self.peek.as_ref().is_some_and(|p| !pointer_in(p.rect)) && !self.show_peek(b, g) {
             self.close_peek();
         }

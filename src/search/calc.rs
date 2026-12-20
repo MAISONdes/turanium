@@ -6,7 +6,7 @@ pub fn eval(text: &str) -> Option<f64> {
     if is_date(text) {
         return None;
     }
-    let mut s = Sum { chars: text.chars().map(|c| if c == '−' { '-' } else { c }).collect(), at: 0, depth: 0, worked: false };
+    let mut s = Sum { chars: text.chars().map(|c| match c { '−' => '-', ',' => '.', _ => c }).collect(), at: 0, depth: 0, worked: false };
     let v = s.expr()?;
     s.skip_spaces();
     (s.at == s.chars.len() && s.worked && v.is_finite()).then_some(v)
@@ -37,7 +37,7 @@ fn is_date(text: &str) -> bool {
 
 /// The answer as written in the result row: no needless zeros.
 pub fn shown(v: f64) -> String {
-    if v != 0.0 && v.abs() < 1e-10 {
+    if v != 0.0 && (v.abs() < 1e-10 || v.abs() >= 1e21) {
         return format!("{v:e}");
     }
     // Scaling first can add a fractional part to an exact integer.
@@ -160,6 +160,13 @@ impl Sum {
         let start = self.at;
         while self.peek().is_some_and(|c| c.is_ascii_digit() || c == '.') {
             self.at += 1;
+        }
+        if matches!(self.peek(), Some('x' | 'X'))
+            && self.chars[start..self.at] == ['0']
+            && self.chars.get(self.at + 1).is_some_and(|c| c.is_ascii_hexdigit())
+        {
+            // Do not misread hex literals like `0x10` as `0 * 10 = 0`.
+            return None;
         }
         if matches!(self.peek(), Some('e' | 'E')) {
             self.at += 1;
@@ -311,5 +318,14 @@ mod tests {
         assert_eq!(eval("-(50%)^2"), Some(-0.25));
         assert_eq!(eval("(-50%)^2"), Some(0.25));
         assert_eq!(eval("2^-2^2"), Some(0.0625));
+    }
+
+    #[test]
+    fn hex_literals_are_ignored_and_turkish_decimal_comma_works() {
+        assert_eq!(eval("0x10"), None);
+        assert_eq!(eval("0XFF"), None);
+        assert_eq!(eval("12,5 * 2"), Some(25.0));
+        assert_eq!(eval("1,5 + 2,25"), Some(3.75));
+        assert!(shown(1e30).contains('e'));
     }
 }

@@ -795,3 +795,6 @@ Visible tabs	Thẻ hiển thị
 Shortcuts	Phím tắt
 Visible tabs, shortcuts and widgets	Thẻ hiển thị, phím tắt và tiện ích
 Click Set up and approve the administrator prompt once.	Nhấn Thiết lập rồi xác nhận quyền quản trị một lần.
+Cut	Cắt
+Paste	Dán
+Select all	Chọn tất cả

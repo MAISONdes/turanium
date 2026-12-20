@@ -136,18 +136,34 @@ pub fn now_ms() -> u64 {
     unsafe { GetTickCount64() }
 }
 
+static ACTIVE_WAIT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Cancels any earlier timer wait thread so stopped/paused runs don't stay alive.
+pub fn cancel_wait() {
+    ACTIVE_WAIT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+}
+
 /// Sends `TimerEnded` when the running `t` runs out.
 pub fn wait(t: Timer, tx: EventSender) {
-    let State::Running { end } = t.state else { return };
+    let State::Running { end } = t.state else {
+        cancel_wait();
+        return;
+    };
+    let seq = ACTIVE_WAIT.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
     crate::net::spawn("timer", move || {
         loop {
+            if ACTIVE_WAIT.load(std::sync::atomic::Ordering::Relaxed) != seq {
+                return;
+            }
             let left = end.saturating_sub(now_ms());
             if left == 0 {
                 break;
             }
-            std::thread::sleep(Duration::from_millis(left.min(LOOK_MS)));
+            std::thread::sleep(Duration::from_millis(left.min(2000).min(LOOK_MS)));
         }
-        tx.send(AppEvent::TimerEnded(t.run));
+        if ACTIVE_WAIT.load(std::sync::atomic::Ordering::Relaxed) == seq {
+            tx.send(AppEvent::TimerEnded(t.run));
+        }
     });
 }
 

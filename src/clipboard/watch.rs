@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use windows::Win32::Foundation::{HANDLE, HGLOBAL, HWND};
+use windows::Win32::Foundation::{GlobalFree, HANDLE, HGLOBAL, HWND};
 use windows::Win32::System::DataExchange::{
     AddClipboardFormatListener, CloseClipboard, EmptyClipboard, EnumClipboardFormats, GetClipboardData, GetClipboardOwner,
     GetClipboardFormatNameW, IsClipboardFormatAvailable, OpenClipboard, RegisterClipboardFormatW, SetClipboardData,
@@ -10,8 +10,8 @@ use windows::Win32::System::DataExchange::{
 use windows::Win32::System::Memory::{GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock};
 use windows::Win32::System::Ole::{CF_DIB, CF_HDROP, CF_UNICODETEXT};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_KEYUP, SendInput, VIRTUAL_KEY, VK_CONTROL,
-    VK_V,
+    GetAsyncKeyState, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_KEYUP, SendInput,
+    VIRTUAL_KEY, VK_CONTROL, VK_LMENU, VK_LSHIFT, VK_MENU, VK_RMENU, VK_RSHIFT, VK_SHIFT, VK_V,
 };
 use windows::Win32::UI::Shell::{DragQueryFileW, HDROP};
 use windows::Win32::UI::WindowsAndMessaging::{GetClassNameW, GetForegroundWindow, GetWindowThreadProcessId};
@@ -232,12 +232,57 @@ fn read_open(paused: bool, keep_private: bool, skip: &[String]) -> Option<(Captu
     got.filter(|c| keep_copy(app.as_deref(), matches!(c, Captured::Image(_)), skip)).map(|c| (c, private, app))
 }
 
+/// Reads at most `max_chars` UTF-16 code units from `CF_UNICODETEXT` while
+/// the clipboard is open, avoiding a full copy of huge clipboard blobs.
+fn text_bounded(max_chars: usize) -> Option<String> {
+    unsafe {
+        let h = GetClipboardData(CF_UNICODETEXT.0 as u32).ok()?;
+        let g = HGLOBAL(h.0);
+        let size = GlobalSize(g);
+        let p = GlobalLock(g) as *const u8;
+        if p.is_null() {
+            return None;
+        }
+        // Allow extra code units for surrogate pairs / CRLF before clamping.
+        let max_bytes = max_chars.saturating_mul(4).saturating_add(16).min(size);
+        let slice = std::slice::from_raw_parts(p, max_bytes);
+        let wide: Vec<u16> = slice
+            .chunks_exact(2)
+            .map(|c| u16::from_le_bytes([c[0], c[1]]))
+            .take_while(|&u| u != 0)
+            .collect();
+        let _ = GlobalUnlock(g);
+        Some(String::from_utf16_lossy(&wide))
+    }
+}
+
 /// The text on the clipboard, for pasting.
 pub fn read_text(hwnd: HWND) -> Option<String> {
     if !open(hwnd) {
         return None;
     }
     let out = unsafe { IsClipboardFormatAvailable(CF_UNICODETEXT.0 as u32) }.ok().and_then(|_| text());
+    unsafe {
+        let _ = CloseClipboard();
+    }
+    out
+}
+
+/// Text on the clipboard up to `max_chars`, or (when `allow_files` is true)
+/// the first copied file path from `CF_HDROP` for pasting into a one-line field.
+pub fn read_paste(hwnd: HWND, max_chars: usize, allow_files: bool) -> Option<String> {
+    if !open(hwnd) {
+        return None;
+    }
+    let out = unsafe {
+        if IsClipboardFormatAvailable(CF_UNICODETEXT.0 as u32).is_ok() {
+            text_bounded(max_chars)
+        } else if allow_files && IsClipboardFormatAvailable(CF_HDROP.0 as u32).is_ok() {
+            files().and_then(|mut f| (!f.is_empty()).then(|| f.remove(0)))
+        } else {
+            None
+        }
+    };
     unsafe {
         let _ = CloseClipboard();
     }
@@ -266,8 +311,11 @@ fn set(fmt: u32, data: &[u8]) -> Result<()> {
             std::ptr::copy_nonoverlapping(data.as_ptr(), p, data.len());
             let _ = GlobalUnlock(g);
         }
-        // On success the clipboard owns the memory.
-        SetClipboardData(fmt, Some(HANDLE(g.0)))?;
+        // On success the clipboard owns the memory; on failure we must free it.
+        if let Err(e) = SetClipboardData(fmt, Some(HANDLE(g.0))) {
+            let _ = GlobalFree(Some(g));
+            return Err(e);
+        }
         Ok(())
     }
 }
@@ -295,7 +343,8 @@ pub fn foreground() -> (HWND, Option<String>) {
     }
 }
 
-/// Presses Ctrl+V in whatever app has keyboard focus.
+/// Presses Ctrl+V in whatever app has keyboard focus, releasing any physically
+/// held Alt/Shift modifiers first so they don't turn it into Ctrl+Alt+V / Ctrl+Shift+V.
 pub fn send_paste() {
     let key = |vk: VIRTUAL_KEY, up: bool| INPUT {
         r#type: INPUT_KEYBOARD,
@@ -303,7 +352,13 @@ pub fn send_paste() {
             ki: KEYBDINPUT { wVk: vk, dwFlags: if up { KEYEVENTF_KEYUP } else { KEYBD_EVENT_FLAGS(0) }, ..Default::default() },
         },
     };
-    let inputs = [key(VK_CONTROL, false), key(VK_V, false), key(VK_V, true), key(VK_CONTROL, true)];
+    let mut inputs = Vec::with_capacity(10);
+    for vk in [VK_MENU, VK_LMENU, VK_RMENU, VK_SHIFT, VK_LSHIFT, VK_RSHIFT] {
+        if unsafe { GetAsyncKeyState(vk.0 as i32) } < 0 {
+            inputs.push(key(vk, true));
+        }
+    }
+    inputs.extend([key(VK_CONTROL, false), key(VK_V, false), key(VK_V, true), key(VK_CONTROL, true)]);
     unsafe {
         SendInput(&inputs, size_of::<INPUT>() as i32);
     }

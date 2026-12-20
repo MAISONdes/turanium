@@ -15,7 +15,7 @@ use windows::Win32::System::SystemInformation::GetTickCount64;
 use windows::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook, UnhookWinEvent};
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::WindowsAndMessaging::{
-    EVENT_OBJECT_SHOW, FindWindowExW, FindWindowW, GetClassNameW, GetWindowRect, GetWindowThreadProcessId, IsWindowVisible, OBJID_WINDOW, SW_HIDE,
+    EVENT_OBJECT_SHOW, FindWindowExW, GetClassNameW, GetShellWindow, GetWindowRect, GetWindowThreadProcessId, IsWindowVisible, OBJID_WINDOW, SW_HIDE,
     ShowWindowAsync, WINEVENT_OUTOFCONTEXT,
 };
 use windows::core::{PCWSTR, w};
@@ -41,8 +41,12 @@ fn is_popup_size(w: i32, h: i32, dpi: u32) -> bool {
 
 fn shell_process() -> u32 {
     let mut pid = 0;
-    unsafe {
-        if let Ok(tray) = FindWindowW(w!("Shell_TrayWnd"), None) {
+    let target = crate::taskbar::explorer::explorer_main_tray().or_else(|| {
+        let h = unsafe { GetShellWindow() };
+        (!h.is_invalid()).then_some(h)
+    });
+    if let Some(tray) = target {
+        unsafe {
             GetWindowThreadProcessId(tray, Some(&mut pid));
         }
     }

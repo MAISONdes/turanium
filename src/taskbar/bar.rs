@@ -643,7 +643,10 @@ impl Bar {
 
     /// After a shrink's animation: the window follows the dock. Returns
     /// whether it moved (and so needs a redraw).
-    pub fn finish_shrink(&mut self) -> Result<bool> {
+    pub fn finish_shrink(&mut self, seq: usize) -> Result<bool> {
+        if !self.visual.is_current_anim(seq) {
+            return Ok(false);
+        }
         if std::mem::take(&mut self.tucking) {
             self.shrinking = false;
             return self.dock.map_or(Ok(false), |d| self.jump_to(d).map(|_| false));
@@ -952,8 +955,10 @@ fn paint(p: &mut Painter, parts: &DockParts, body: RectF, scene: &BarScene, look
     let (theme, side, hair) = (look.theme, look.side, look.hair);
     // The glass catches the light on the side facing the middle of the
     // screen; the light follows the corners round and dies away there.
-    let (lit, dark) = (rim_point(body, 0.0, 0.0, side), rim_point(body, look.radius, 0.0, side));
-    p.fading_stroke(&rim_path(body, look.radius, hair / 2.0, side), hair, RIM, lit, dark);
+    if look.radius > hair / 2.0 {
+        let (lit, dark) = (rim_point(body, 0.0, 0.0, side), rim_point(body, look.radius, 0.0, side));
+        p.fading_stroke(&rim_path(body, look.radius, hair / 2.0, side), hair, RIM, lit, dark);
+    }
     if has_room(parts.start) {
         windows_logo(p, parts.start, logo_colours(scene.start_logo, scene.accent), look.zoom(parts.start));
     }

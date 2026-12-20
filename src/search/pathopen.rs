@@ -52,9 +52,25 @@ pub fn parse(q: &str) -> Option<PathQuery> {
         normalized = format!("{base}{}", &normalized[1..]);
     }
 
-    // UNC network share: \\server\share...
+    // Extended-length local path: \\?\C:\...
+    if let Some(local) = normalized.strip_prefix("\\\\?\\") {
+        let b = local.as_bytes();
+        if b.len() >= 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && b[2] == b'\\' {
+            return Some(PathQuery { path: local.to_string(), is_network: false });
+        }
+        return None;
+    }
+
+    // UNC network share: \\server\share... (reject device namespace \\.\ and bare \\server)
     if let Some(rest) = normalized.strip_prefix("\\\\") {
-        if rest.is_empty() || rest.starts_with('\\') {
+        if rest.is_empty() || rest.starts_with(['\\', '.']) {
+            return None;
+        }
+        let Some((server, share_rest)) = rest.split_once('\\') else {
+            return None;
+        };
+        let share = share_rest.split('\\').next().unwrap_or("");
+        if server.is_empty() || share.is_empty() {
             return None;
         }
         return Some(PathQuery { path: normalized, is_network: true });
@@ -175,9 +191,19 @@ pub fn tab_complete(query: &str, selected: &Target, listing: &PathListing) -> Op
             entry.path.clone()
         });
     }
-    // Pressing Tab on an existing folder without a trailing backslash steps inside it.
-    if listing.direct == Some(true) && path.eq_ignore_ascii_case(&pq.path) && !pq.path.ends_with('\\') {
-        return Some(format!("{}\\", pq.path));
+    // Pressing Tab on an existing folder without a trailing backslash steps inside it;
+    // with a trailing backslash, complete the first child suggestion if any.
+    if listing.direct == Some(true) && path.eq_ignore_ascii_case(&pq.path) {
+        if !pq.path.ends_with('\\') {
+            return Some(format!("{}\\", pq.path));
+        }
+        if let Some(first) = listing.entries.first() {
+            return Some(if first.is_dir {
+                format!("{}\\", first.path.trim_end_matches('\\'))
+            } else {
+                first.path.clone()
+            });
+        }
     }
     None
 }
@@ -254,9 +280,10 @@ mod tests {
 
     #[test]
     fn non_paths_and_unknown_env_vars_are_not_paths() {
-        for input in ["github.com", "notes", "1.5", "", r"\\", r"\\\a", r"%MISSING_TURANIUM_ENV_XYZ%\test"] {
+        for input in ["github.com", "notes", "1.5", "", r"\\", r"\\\a", r"\\server", r"\\server\", r"\\.\PhysicalDrive0", r"%MISSING_TURANIUM_ENV_XYZ%\test"] {
             assert_eq!(parse(input), None, "{input:?}");
         }
+        assert_eq!(parse(r"\\?\C:\Users\Public"), Some(PathQuery { path: r"C:\Users\Public".into(), is_network: false }));
     }
 
     #[test]

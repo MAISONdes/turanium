@@ -225,7 +225,7 @@ Everything is in the `data` folder next to `turanium.exe` (by default
 | Wallpapers you picked, and a copy of your own one | `wallpapers\` |
 | The last things opened from Search | `search.json` |
 | Text snippets and workspace profiles | `snippets.json`, `profiles.json` |
-| Notes and tasks | `notes.json`, `todo.json` |
+| Notes and tasks | `notes.json`, `todos.json` |
 | Reminders, until a week after their time | `reminders.json` |
 | The links of the calendars you follow, always encrypted (their events are not kept) | `calendars.json` |
 | Where the files on the shelf are, not the files themselves | `shelf.json` |
@@ -255,4 +255,4 @@ certificate and one more Yes.
 
 ## Licence
 
-MIT, bkz. [LICENSE](LICENSE).
+MIT, see [LICENSE](LICENSE).

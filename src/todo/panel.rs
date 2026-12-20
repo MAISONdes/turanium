@@ -255,7 +255,7 @@ impl Panel for TodoPanel {
         }
     }
 
-    fn on_char(&mut self, c: char, _ctx: &mut Ctx) -> bool {
+    fn on_char(&mut self, c: char, ctx: &mut Ctx) -> bool {
         if !self.field.active() {
             return false;
         }
@@ -263,13 +263,19 @@ impl Panel for TodoPanel {
             '\r' => {
                 let text = self.field.text.clone();
                 if self.add(&text, remind::now()) {
-                    self.field.text.clear();
+                    self.field.clear();
                 }
             }
             '\u{1b}' if self.field.text.is_empty() => self.field.release(),
-            c => self.field.type_char(c),
+            c => {
+                return self.field.on_char(c, ctx.hwnd, false);
+            }
         }
         true
+    }
+
+    fn on_key(&mut self, key: windows::Win32::UI::Input::KeyboardAndMouse::VIRTUAL_KEY, ctx: &mut Ctx) -> bool {
+        self.field.active() && self.field.on_key(key, ctx.hwnd, false)
     }
 
     fn on_hover(&mut self, x: f32, y: f32) {

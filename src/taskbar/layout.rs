@@ -98,8 +98,9 @@ pub fn layout_dock(thick: f32, max_len: f32, vertical: bool, contents: Contents,
     let (battery_len, clock_len) = if vertical { (BATTERY_LEN_V, CLOCK_LEN_V) } else { (BATTERY_LEN, CLOCK_LEN) };
     let battery_len = if battery { battery_len } else { 0.0 };
     let clock_len = if clock { clock_len } else { 0.0 };
+    let has_net = net || net_speed;
     // With nothing after it, there is nothing to divide.
-    let divider_len = if tray > 0 || chevron || mic || lang || net || sound || quick || battery || clock || desktop { DIVIDER } else { 0.0 };
+    let divider_len = if tray > 0 || chevron || mic || lang || has_net || sound || quick || battery || clock || desktop { DIVIDER } else { 0.0 };
     let desktop_len = if desktop { DESKTOP_W } else { 0.0 };
     let mic_len = if mic { TRAY_W } else { 0.0 };
     let net_len = match (net, net_speed, vertical) {
@@ -109,7 +110,7 @@ pub fn layout_dock(thick: f32, max_len: f32, vertical: bool, contents: Contents,
         (false, true, false) => SPEED_ALONE_LEN,
         (false, true, true) => SPEED_LEN_V,
     };
-    let net = net || net_speed;
+    let net = has_net;
     let icons_len = if net { net_len } else { 0.0 } + TRAY_W * (usize::from(sound) + usize::from(quick)) as f32;
     let lang_len = match (lang, vertical) {
         (false, _) => 0.0,
@@ -122,7 +123,7 @@ pub fn layout_dock(thick: f32, max_len: f32, vertical: bool, contents: Contents,
     let fixed = DOCK_PAD + start_len + search_len + tail + DOCK_PAD;
 
     // When the apps don't fit, keep a slot for "more".
-    let (shown, more) = if fixed + button * tasks as f32 <= max_len {
+    let (shown, more) = if tasks == 0 || fixed + button * tasks as f32 <= max_len {
         (tasks, false)
     } else {
         ((((max_len - fixed - button) / button).floor().max(0.0) as usize).min(tasks), true)
@@ -161,7 +162,7 @@ pub fn stretch(parts: &DockParts, span: f32, vertical: bool) -> DockParts {
         return parts.clone();
     }
     let along = |r: &RectF| if vertical { (r.y, r.h) } else { (r.x, r.w) };
-    let last = parts.more.or(parts.tasks.last().copied()).unwrap_or(parts.start);
+    let last = parts.more.or(parts.tasks.last().copied()).or(parts.search).unwrap_or(parts.start);
     let (from, _) = along(&parts.start);
     let (at, len) = along(&last);
     let head = ((span - from - (at + len)) / 2.0).clamp(0.0, room);
@@ -183,7 +184,11 @@ pub fn stretch(parts: &DockParts, span: f32, vertical: bool) -> DockParts {
         quick: parts.quick.map(t),
         battery: parts.battery.map(t),
         clock: parts.clock.map(t),
-        desktop: parts.desktop.map(t),
+        desktop: parts.desktop.map(|d| {
+            let mut r = t(d);
+            if vertical { r.h += DOCK_PAD; } else { r.w += DOCK_PAD; }
+            r
+        }),
     }
 }
 
@@ -264,13 +269,13 @@ mod tests {
         let (head_start, head_end) = (full.start.x, full.tasks[2].x + full.tasks[2].w);
         assert!(((head_start + head_end) / 2.0 - 768.0).abs() < 0.01);
         assert_eq!(full.tasks[0].x - full.start.x, fit.tasks[0].x - fit.start.x);
-        // The tray and the rest, at the end, as they were laid out.
+        // The tray and the rest, at the end, with the desktop strip flush to the corner.
         let end = full.desktop.unwrap();
-        assert_eq!(end.x + end.w, 1536.0 - DOCK_PAD);
+        assert_eq!(end.x + end.w, 1536.0);
         assert_eq!(full.clock.unwrap().x - full.divider.x, fit.clock.unwrap().x - fit.divider.x);
         // Down a side, the same along its length.
         let v = stretch(&layout_dock(48.0, 900.0, true, all, BUTTON_W), 900.0, true);
-        assert_eq!(v.desktop.map(|d| d.y + d.h), Some(900.0 - DOCK_PAD));
+        assert_eq!(v.desktop.map(|d| d.y + d.h), Some(900.0));
         assert_eq!(v.start.x, 0.0);
     }
 

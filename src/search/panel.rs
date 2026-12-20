@@ -5,7 +5,8 @@ use std::path::PathBuf;
 
 use windows::Win32::Graphics::Direct2D::ID2D1Bitmap1;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetKeyState, VIRTUAL_KEY, VK_DOWN, VK_LEFT, VK_NEXT, VK_PRIOR, VK_RIGHT, VK_SHIFT, VK_TAB, VK_UP,
+    GetKeyState, VIRTUAL_KEY, VK_CONTROL, VK_DOWN, VK_LEFT, VK_MENU, VK_NEXT, VK_PRIOR, VK_RETURN,
+    VK_RIGHT, VK_SHIFT, VK_TAB, VK_UP,
 };
 use windows::Win32::UI::WindowsAndMessaging::{ASFW_ANY, AllowSetForegroundWindow};
 
@@ -76,6 +77,10 @@ enum OpenMode {
 
 fn shift_held() -> bool {
     unsafe { GetKeyState(VK_SHIFT.0.into()) < 0 }
+}
+
+fn ctrl_only_held() -> bool {
+    unsafe { GetKeyState(VK_CONTROL.0.into()) < 0 && GetKeyState(VK_MENU.0.into()) >= 0 }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -221,9 +226,9 @@ fn open(t: &Target) -> bool {
     match t {
         Target::App(id) => return pins::launch_app(id),
         Target::File(path) if path.starts_with("\\\\") => {
-            // Open network paths off the UI thread so an unreachable share never stalls it.
+            // Open network paths off the UI thread on an STA COM thread so an unreachable share never stalls it.
             let p = path.clone();
-            net::spawn("search-open", move || system::open(&p));
+            super::shell::spawn_sta("search-open", move || system::open(&p));
         }
         Target::File(path) => return pins::launch(path),
         Target::Page(address) => system::open(address),
@@ -367,7 +372,7 @@ impl SearchPanel {
             )
         };
         self.selected = was.and_then(|w| self.found.iter().position(|f| *f == w)).unwrap_or(0);
-        self.top = scrolled(0, self.selected, self.rows.max(1), self.found.len());
+        self.top = scrolled(self.top, self.selected, self.rows.max(1), self.found.len());
         self.want_icons();
     }
 
@@ -376,7 +381,7 @@ impl SearchPanel {
         let Some(listing) = &self.path_listing else { return false };
         let Some(selected) = self.found.get(self.selected) else { return false };
         let Some(next) = pathopen::tab_complete(&self.field.text, &selected.target, listing) else { return false };
-        self.field.text = next;
+        self.field.set(next);
         self.look();
         true
     }
@@ -452,7 +457,10 @@ impl SearchPanel {
         }
         let opened = match &f.target {
             Target::File(path) if mode == OpenMode::Show => {
-                show_in_folder(path);
+                let p = path.clone();
+                super::shell::spawn_sta("search-show", move || {
+                    let _ = show_in_folder(&p);
+                });
                 true
             }
             Target::Answer(answer) => copy_answer(answer, ctx.hwnd),
@@ -493,6 +501,10 @@ impl SearchPanel {
             }
             Command::ToggleMute => {
                 let volume = commands::toggle_mute();
+                tx.send(AppEvent::Search(News::CommandDone { cmd, ok: volume.is_some(), volume, brightness: None, light_theme: None }));
+            }
+            Command::SetMute(muted) => {
+                let volume = commands::set_mute(muted);
                 tx.send(AppEvent::Search(News::CommandDone { cmd, ok: volume.is_some(), volume, brightness: None, light_theme: None }));
             }
             Command::SetBrightness(n) => {
@@ -551,8 +563,13 @@ impl SearchPanel {
 
     fn run_snippet(&mut self, action: SnippetAction, ctx: &Ctx) {
         match action {
-            SnippetAction::Paste { text, .. } => {
-                if copy_answer(&text, ctx.hwnd) {
+            SnippetAction::Paste { key, text } => {
+                #[cfg(test)]
+                let now = self.now_override.unwrap_or_else(snippets::local_now);
+                #[cfg(not(test))]
+                let now = snippets::local_now();
+                let live = snippets::live_value(&key, &self.snippets.list, now).unwrap_or(text);
+                if copy_answer(&live, ctx.hwnd) {
                     // Return focus to the previous window, hide the island, then send Ctrl+V.
                     self.field.release();
                     ctx.tx.send(AppEvent::CloseAndPaste);
@@ -590,7 +607,7 @@ impl SearchPanel {
                 };
                 self.field.let_go();
                 ctx.tx.send(AppEvent::CloseIsland);
-                net::spawn("search-profile", move || {
+                super::shell::spawn_sta("search-profile", move || {
                     let name = profile.name.clone();
                     profiles::launch_and_snap(&profile, |opened, total| {
                         tx.send(AppEvent::Search(News::ProfileLaunched { name, opened, total }));
@@ -786,7 +803,7 @@ impl Panel for SearchPanel {
 
     fn on_close(&mut self, _ctx: &mut Ctx) {
         self.field.release();
-        self.field.text.clear();
+        self.field.clear();
         self.files.clear();
         self.found.clear();
         self.path_dir = None;
@@ -796,6 +813,7 @@ impl Panel for SearchPanel {
         self.cmd_state = CommandState::default();
         self.audio_asked = false;
         self.bright_asked = false;
+        self.bright_supported = None;
         self.theme_asked = false;
         self.selected = 0;
         self.top = 0;
@@ -850,17 +868,16 @@ impl Panel for SearchPanel {
     fn on_char(&mut self, c: char, ctx: &mut Ctx) -> bool {
         match c {
             '\r' => self.enter(OpenMode::Normal, ctx),
-            // Ctrl+Enter sends '\n'; with Shift held it launches as administrator.
-            '\n' => self.enter(if shift_held() { OpenMode::Admin } else { OpenMode::Show }, ctx),
+            // Ctrl+Enter sends '\n'; handled via WM_KEYDOWN (VK_RETURN+Ctrl) so Ctrl+J doesn't misfire.
+            '\n' => return false,
             // Tab is handled on key-down (`VK_TAB`).
             '\t' => return false,
-            '\u{1b}' if self.field.text.is_empty() => ctx.tx.send(AppEvent::CloseIsland),
+            '\u{1b}' if self.field.text.trim().is_empty() => ctx.tx.send(AppEvent::CloseIsland),
             _ => {
-                let (before, chosen) = (self.field.text.clone(), self.field.all_selected());
-                self.field.type_char(c);
+                let before = self.field.text.clone();
+                let changed = self.field.on_char(c, ctx.hwnd, true);
                 if self.field.text == before {
-                    // Ctrl+A only marks the text: a redraw, no new search.
-                    return self.field.all_selected() != chosen;
+                    return changed;
                 }
                 self.look();
             }
@@ -868,12 +885,34 @@ impl Panel for SearchPanel {
         true
     }
 
-    fn on_key(&mut self, key: VIRTUAL_KEY, _ctx: &mut Ctx) -> bool {
+    fn on_key(&mut self, key: VIRTUAL_KEY, ctx: &mut Ctx) -> bool {
         if key == VK_TAB {
             return self.complete_path();
         }
-        let to = if self.shows_recent() { moved_across(self.selected, key, self.rows, self.found.len()) } else { moved(self.selected, key, self.rows, self.found.len()) };
+        if key == VK_RETURN && ctrl_only_held() {
+            self.enter(if shift_held() { OpenMode::Admin } else { OpenMode::Show }, ctx);
+            return true;
+        }
+        // When text is present, left/right/home/end/delete/Shift+Insert edit the query field;
+        // when empty (`shows_recent()`), left/right navigate the 2-column recent grid.
+        if !self.shows_recent() || !matches!(key, VK_LEFT | VK_RIGHT) {
+            let before = self.field.text.clone();
+            if self.field.on_key(key, ctx.hwnd, true) {
+                if self.field.text != before {
+                    self.look();
+                }
+                return true;
+            }
+        }
+        let to = if self.shows_recent() {
+            moved_across(self.selected, key, self.rows, self.found.len())
+        } else {
+            moved(self.selected, key, self.rows, self.found.len())
+        };
         let Some(to) = to else { return false };
+        if to == self.selected {
+            return false;
+        }
         self.selected = to;
         (self.web_meant, self.failed) = (true, None);
         true
@@ -906,7 +945,11 @@ impl Panel for SearchPanel {
                 if *asked != self.asked {
                     return false;
                 }
-                self.no_files = paths.is_none();
+                if paths.is_none() {
+                    self.no_files = true;
+                } else if super::index::has_query(&self.field.text) {
+                    self.no_files = false;
+                }
                 self.files = paths.clone().unwrap_or_default();
                 self.refresh();
             }
@@ -943,13 +986,17 @@ impl Panel for SearchPanel {
             News::AdminDone { asked, index, found, outcome } => match outcome {
                 AdminOutcome::Opened => {
                     self.recent.add(found);
-                    self.field.let_go();
-                    ctx.tx.send(AppEvent::CloseIsland);
+                    if *asked == self.asked {
+                        self.field.let_go();
+                        ctx.tx.send(AppEvent::CloseIsland);
+                    }
                 }
                 AdminOutcome::Cancelled => {
-                    // UAC cancelled: keep the island open with no error.
-                    self.failed = None;
-                    self.field.focus(ctx.hwnd);
+                    // UAC cancelled: keep the island open with no error, only if this search is still active.
+                    if *asked == self.asked {
+                        self.failed = None;
+                        self.field.focus(ctx.hwnd);
+                    }
                 }
                 AdminOutcome::Failed => {
                     if *asked == self.asked {
@@ -970,11 +1017,15 @@ impl Panel for SearchPanel {
                     self.cmd_state.light_theme = Some(*light);
                 }
                 if !*ok {
-                    self.failed = Some(k!("Couldn't be opened"));
+                    self.failed = Some(if matches!(cmd, Command::AddNote(_) | Command::AddTodo(_)) {
+                        k!("It couldn't be saved")
+                    } else {
+                        k!("Couldn't be opened")
+                    });
                 } else if matches!(cmd, Command::AddNote(_) | Command::AddTodo(_))
                     || (matches!(cmd, Command::SetTheme { .. }) && commands::rows(&self.field.text, &self.cmd_state).is_empty())
                 {
-                    self.field.text.clear();
+                    self.field.clear();
                     self.look();
                 } else {
                     self.refresh();
@@ -988,7 +1039,7 @@ impl Panel for SearchPanel {
                 if !*ok {
                     self.failed = Some(k!("It couldn't be saved"));
                 } else {
-                    self.field.text.clear();
+                    self.field.clear();
                     self.look();
                 }
             }
@@ -999,7 +1050,7 @@ impl Panel for SearchPanel {
                 if !*ok {
                     self.failed = Some(k!("It couldn't be saved"));
                 } else {
-                    self.field.text.clear();
+                    self.field.clear();
                     self.look();
                 }
             }

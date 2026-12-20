@@ -4,7 +4,8 @@
 use windows::Win32::Foundation::HWND;
 use windows::Win32::Graphics::DirectWrite::{DWRITE_HIT_TEST_METRICS, IDWriteTextLayout};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetKeyState, VIRTUAL_KEY, VK_CONTROL, VK_DELETE, VK_DOWN, VK_END, VK_HOME, VK_LEFT, VK_RIGHT, VK_SHIFT, VK_UP,
+    GetKeyState, VIRTUAL_KEY, VK_CONTROL, VK_DELETE, VK_DOWN, VK_END, VK_HOME, VK_INSERT, VK_LEFT, VK_MENU,
+    VK_RIGHT, VK_SHIFT, VK_UP,
 };
 use windows::core::BOOL;
 
@@ -137,9 +138,29 @@ impl TextBox {
     }
 
     /// Whether the key meant something here.
-    pub fn on_key(&mut self, key: VIRTUAL_KEY) -> bool {
-        let (word, select) = (held(VK_CONTROL), held(VK_SHIFT));
+    pub fn on_key(&mut self, key: VIRTUAL_KEY, hwnd: HWND) -> bool {
+        // Ignore Ctrl when Alt is also held (AltGr on Turkish/EU keyboards).
+        let (word, select) = (held(VK_CONTROL) && !held(VK_MENU), held(VK_SHIFT));
         match key {
+            VK_INSERT if select && !word => {
+                if let Some(t) = watch::read_text(hwnd) {
+                    self.text.insert(&t);
+                    self.moved();
+                }
+                return true;
+            }
+            VK_INSERT if word && !select => {
+                self.copy(hwnd);
+                return true;
+            }
+            VK_DELETE if select && !word => {
+                self.copy(hwnd);
+                if !self.text.selection().is_empty() {
+                    self.text.backspace(false);
+                    self.moved();
+                }
+                return true;
+            }
             VK_LEFT => self.text.left(word, select),
             VK_RIGHT => self.text.right(word, select),
             VK_DELETE => self.text.delete(word),
@@ -165,8 +186,14 @@ impl TextBox {
             '\r' | '\n' => self.text.type_char('\n'),
             '\u{8}' => self.text.backspace(false),
             CTRL_BACKSPACE => self.text.backspace(true),
-            CTRL_A => self.text.select_all(),
-            CTRL_C => self.copy(hwnd),
+            CTRL_A => {
+                self.text.select_all();
+                return;
+            }
+            CTRL_C => {
+                self.copy(hwnd);
+                return;
+            }
             CTRL_X => {
                 self.copy(hwnd);
                 if !self.text.selection().is_empty() {

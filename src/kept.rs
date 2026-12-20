@@ -2,6 +2,7 @@
 
 use std::io;
 use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -16,9 +17,14 @@ const SEALED: &[u8] = b"sealed:";
 /// Writes `file` whole or not at all. The Store asks for encryption, so its
 /// copy seals everything for this Windows account.
 pub fn write(file: &Path, bytes: Vec<u8>) -> io::Result<()> {
+    static TMP_SEQ: AtomicU64 = AtomicU64::new(0);
     let bytes = if STORE { sealed(&bytes).ok_or_else(|| io::Error::other("not encrypted"))? } else { bytes };
+    if let Some(parent) = file.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
     let mut new = file.as_os_str().to_owned();
-    new.push(".tmp");
+    let seq = TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+    new.push(format!(".{}.{}.tmp", std::process::id(), seq));
     std::fs::write(&new, bytes)?;
     std::fs::rename(&new, file)
 }

@@ -94,7 +94,7 @@ unsafe extern "system" fn hook_proc(code: i32, wp: WPARAM, lp: LPARAM) -> LRESUL
         // SAFETY: for HC_ACTION, lParam points to the key's KBDLLHOOKSTRUCT.
         let k = unsafe { &*(lp.0 as *const KBDLLHOOKSTRUCT) };
         if k.flags.0 & LLKHF_UP.0 != 0 {
-            HELD.store(0, Ordering::Relaxed);
+            let _ = HELD.compare_exchange(k.vkCode, 0, Ordering::Relaxed, Ordering::Relaxed);
         } else if HELD.swap(k.vkCode, Ordering::Relaxed) != k.vkCode && pressed(k.vkCode) {
             return LRESULT(1);
         }

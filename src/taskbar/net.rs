@@ -183,7 +183,7 @@ impl Host {
         self.show_speed(Some(rates));
     }
 
-    fn stop_speed(&mut self) {
+    pub(super) fn stop_speed(&mut self) {
         if let Some(sp) = self.speed.take()
             && let Some(b) = self.bars.get(sp.bar)
         {
@@ -196,9 +196,10 @@ impl Host {
 
     fn show_speed(&mut self, rates: Option<(f64, f64)>) {
         let Some(i) = self.speed.as_ref().map(|s| s.bar) else { return };
+        let Some(bar) = self.bars.get(i) else { return };
+        let Some(anchor) = bar.part_on_screen(BarHit::Net) else { return };
+        let mon = bar.monitor.clone();
         let text = self.speed_tip(Some(rates.unwrap_or_default()));
-        let Some(anchor) = self.bars[i].part_on_screen(BarHit::Net) else { return };
-        let mon = self.bars[i].monitor.clone();
         self.tip.update(&self.dev, &self.text, &self.theme, &text, anchor, &mon, self.side);
     }
 

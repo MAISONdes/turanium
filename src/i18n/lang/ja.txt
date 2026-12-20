@@ -795,3 +795,6 @@ Visible tabs	表示するタブ
 Shortcuts	ショートカット
 Visible tabs, shortcuts and widgets	表示するタブ、ショートカット、ウィジェット
 Click Set up and approve the administrator prompt once.	「設定する」を押し、管理者として一度だけ承認してください。
+Cut	切り取り
+Paste	貼り付け
+Select all	すべて選択

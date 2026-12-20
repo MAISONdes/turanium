@@ -527,7 +527,7 @@ impl Panel for WidgetsPanel {
     }
 
     fn tick_ms(&self) -> Option<u32> {
-        Some(TICK_MS)
+        matches!(self.timer.state, State::Running { .. }).then_some(TICK_MS)
     }
 
     fn on_char(&mut self, c: char, ctx: &mut Ctx) -> bool {
@@ -543,9 +543,19 @@ impl Panel for WidgetsPanel {
                 }
             }
             '\u{1b}' => self.stop_editing(),
-            c => self.field.type_char(c),
+            c => {
+                return self.field.on_char(c, ctx.hwnd, false);
+            }
         }
         true
+    }
+
+    fn on_key(&mut self, key: windows::Win32::UI::Input::KeyboardAndMouse::VIRTUAL_KEY, ctx: &mut Ctx) -> bool {
+        self.field.active() && self.field.on_key(key, ctx.hwnd, false)
+    }
+
+    fn holds_open(&self) -> bool {
+        self.field.has_keyboard()
     }
 
     fn take_popups(&mut self) -> Vec<PopupKind> {
