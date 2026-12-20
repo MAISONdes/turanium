@@ -71,10 +71,18 @@ pub fn new_popups<'a>(known: &HashSet<u32>, items: &'a [NotifItem], muted: &[Str
 /// The badge on the closed island counts at most this many (#73).
 const BADGE_MOST: usize = 9;
 
-/// Unread notifications after `fresh` new ones: they add up while the tab
-/// is closed, and are all seen while it is open.
-fn unread_after(unread: usize, fresh: usize, open: bool) -> usize {
-    if open { 0 } else { unread + fresh }
+/// Unread notification ids after `fresh` new ones arrive and `present` ids
+/// remain in Windows: cleared while the tab is open, pruned when removed
+/// externally (e.g. read in the app or dismissed in Windows).
+fn sync_unread(unread: &mut HashSet<u32>, fresh: &[&NotifItem], present: &HashSet<u32>, open: bool) {
+    if open {
+        unread.clear();
+        return;
+    }
+    for i in fresh {
+        unread.insert(i.id);
+    }
+    unread.retain(|id| present.contains(id));
 }
 
 /// The small count on the closed island; none while all are read.
@@ -122,8 +130,8 @@ pub struct NotifPanel {
     access: Access,
     listener: Option<Listener>,
     primed: bool,
-    /// New notifications since the tab was last open.
-    unread: usize,
+    /// New notification ids since the tab was last open (still present in Windows).
+    unread: HashSet<u32>,
     is_open: bool,
     scroll: f32,
     clear_armed: Option<u64>,
@@ -151,7 +159,7 @@ impl NotifPanel {
             access: if identity { Access::Waiting } else { Access::NoIdentity },
             listener: identity.then(|| Listener::start(ctx_tx.clone())),
             primed: false,
-            unread: 0,
+            unread: HashSet::new(),
             is_open: false,
             scroll: 0.0,
             clear_armed: None,
@@ -172,15 +180,19 @@ impl NotifPanel {
         let known: HashSet<u32> = self.store.items.iter().map(|i| i.id).collect();
         let fresh = new_popups(&known, items, &ctx.cfg.notifications.muted_apps, self.primed, &|i| banners.contains(&i.id));
         if ctx.cfg.popups.notifications {
-            self.popups.extend(fresh.iter().map(|i| PopupKind::Notification { app: i.app.clone(), title: i.title.clone(), aumid: i.aumid.clone() }));
+            self.popups.extend(fresh.iter().map(|i| PopupKind::Notification {
+                id: i.id,
+                app: i.app.clone(),
+                title: i.title.clone(),
+                aumid: i.aumid.clone(),
+            }));
         }
-        self.unread = unread_after(self.unread, fresh.len(), self.is_open);
         let ids: HashSet<u32> = items.iter().map(|i| i.id).collect();
+        sync_unread(&mut self.unread, &fresh, &ids, self.is_open);
         self.store.sync(&ids);
         for i in items {
             self.store.upsert(i.clone());
         }
-        self.unread = self.unread.min(self.store.items.len());
         self.primed = true;
     }
 
@@ -199,6 +211,7 @@ impl NotifPanel {
 
     fn dismiss(&mut self, id: u32) {
         self.store.remove(id);
+        self.unread.remove(&id);
         if let Some(l) = &self.listener {
             l.dismiss(id);
         }
@@ -278,7 +291,7 @@ impl Panel for NotifPanel {
 
     fn on_open(&mut self, _ctx: &mut Ctx) {
         self.is_open = true;
-        self.unread = 0;
+        self.unread.clear();
     }
 
     fn on_close(&mut self, _ctx: &mut Ctx) {
@@ -385,6 +398,7 @@ impl Panel for NotifPanel {
                 }
                 self.clear_armed = None;
                 self.store.clear();
+                self.unread.clear();
                 if let Some(l) = &self.listener {
                     l.dismiss_all();
                 }
@@ -455,7 +469,7 @@ impl Panel for NotifPanel {
     }
 
     fn strip_indicator(&self) -> Option<StripIndicator> {
-        unread_badge(self.unread).map(|n| StripIndicator { glyph: GLYPH_DOT, color: DANGER, badge: Some(n) })
+        unread_badge(self.unread.len()).map(|n| StripIndicator { glyph: GLYPH_DOT, color: DANGER, badge: Some(n) })
     }
 }
 
@@ -491,10 +505,24 @@ mod tests {
     }
 
     #[test]
-    fn new_notifications_add_up_until_the_tab_is_opened() {
-        assert_eq!(unread_after(0, 2, false), 2);
-        assert_eq!(unread_after(2, 1, false), 3);
-        assert_eq!(unread_after(3, 4, true), 0, "seen while the tab is open");
+    fn new_notifications_add_up_and_drop_when_removed_externally() {
+        let mut unread = HashSet::new();
+        let (a, b, old) = (n(10, "A"), n(11, "B"), n(1, "Old"));
+        let present = |ids: &[u32]| ids.iter().copied().collect::<HashSet<u32>>();
+        sync_unread(&mut unread, &[&a, &b], &present(&[1, 10, 11]), false);
+        assert_eq!(unread.len(), 2);
+        // Notification A was read/cleared in Windows while an older read notification remains.
+        sync_unread(&mut unread, &[], &present(&[1, 11]), false);
+        assert_eq!(unread.len(), 1);
+        assert!(unread.contains(&11));
+        // Notification B also cleared in Windows: badge clears even though `old` is still listed.
+        sync_unread(&mut unread, &[], &present(&[1]), false);
+        assert!(unread.is_empty());
+        // Opening the tab clears all unread ids.
+        sync_unread(&mut unread, &[&old], &present(&[1]), false);
+        assert_eq!(unread.len(), 1);
+        sync_unread(&mut unread, &[&a], &present(&[1, 10]), true);
+        assert!(unread.is_empty(), "seen while the tab is open");
     }
 
     #[test]

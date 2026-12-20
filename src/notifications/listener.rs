@@ -20,6 +20,9 @@ use crate::log;
 
 /// Fallback poll period when Windows won't send change events to this app.
 const POLL_MS: u64 = 3000;
+/// Gentle reconciliation poll even when `NotificationChanged` registered:
+/// Windows often drops removal events for sparse-packaged desktop apps.
+const EVENT_POLL_MS: u64 = 5000;
 /// 100 ns ticks between 1601-01-01 and 1970-01-01.
 const EPOCH_DIFF_TICKS: i64 = 116_444_736_000_000_000;
 
@@ -133,7 +136,8 @@ fn serve(l: &UserNotificationListener, tx: &EventSender, rx: &Receiver<Cmd>, eve
         Err(e) => log::debug(&format!("notifications read failed: {e}")),
     };
     send(l);
-    while let Some(cmd) = next(rx, (active && !events).then_some(Duration::from_millis(POLL_MS))) {
+    let poll = Duration::from_millis(if events { EVENT_POLL_MS } else { POLL_MS });
+    while let Some(cmd) = next(rx, active.then_some(poll)) {
         match cmd {
             Cmd::Active(on) => {
                 active = on;

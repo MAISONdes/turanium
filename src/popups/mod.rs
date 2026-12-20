@@ -34,8 +34,9 @@ pub enum PopupKind {
     BreakDone,
     /// A reminder from the Calendar tab.
     Reminder { what: String, when: String },
+    /// `id`: Windows notification id (for dismissing on click);
     /// `aumid`: the app it came from, opened by a click (empty: unknown).
-    Notification { app: String, title: String, aumid: String },
+    Notification { id: u32, app: String, title: String, aumid: String },
     /// Something the Tools tab has done (or couldn't do).
     Note { glyph: char, title: String, detail: String },
 }

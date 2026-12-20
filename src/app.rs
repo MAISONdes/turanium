@@ -279,11 +279,19 @@ fn draw_live_title(p: &mut Painter, area: RectF, l: &crate::panels::Live, theme:
     p.text(&l.artist, RectF { y: mid, h: 14.0, ..area }, &artist);
 }
 
-/// The unread count on the closed island (#73): small, in the accent colour.
+/// The unread count on the closed island (#73): small, high-contrast pill.
 const STRIP_BADGE_H: f32 = 13.0;
 const STRIP_BADGE_TEXT: f32 = 8.5;
-/// Dark text on the accent, as on the island's accent buttons.
+/// Gap between the clock/day text and the unread badge.
+const STRIP_BADGE_GAP: f32 = 5.0;
+/// Dark/light ink picked against the badge fill for readability.
 const STRIP_BADGE_INK: crate::config::Rgba = crate::config::Rgba(0x10, 0x10, 0x12, 0xFF);
+const STRIP_BADGE_INK_LIGHT: crate::config::Rgba = crate::config::Rgba(0xFF, 0xFF, 0xFF, 0xFF);
+
+fn badge_ink(bg: crate::config::Rgba) -> crate::config::Rgba {
+    let luma = (0.299 * f32::from(bg.0) + 0.587 * f32::from(bg.1) + 0.114 * f32::from(bg.2)) / 255.0;
+    if luma < 0.58 { STRIP_BADGE_INK_LIGHT } else { STRIP_BADGE_INK }
+}
 
 /// A badge whose text is `text_w` wide, from `x`, centred on the line at `mid`.
 fn strip_badge_rect(x: f32, mid: f32, text_w: f32) -> RectF {
@@ -291,25 +299,25 @@ fn strip_badge_rect(x: f32, mid: f32, text_w: f32) -> RectF {
     RectF { x, y: mid - STRIP_BADGE_H / 2.0, w, h: STRIP_BADGE_H }
 }
 
-fn strip_badge_style() -> TextStyle {
-    TextStyle { size: STRIP_BADGE_TEXT, weight: 700, color: STRIP_BADGE_INK, align: Align::Center, ..TextStyle::default() }
+fn strip_badge_style(bg: crate::config::Rgba) -> TextStyle {
+    TextStyle { size: STRIP_BADGE_TEXT, weight: 700, color: badge_ink(bg), align: Align::Center, ..TextStyle::default() }
 }
 
 /// How wide an indicator is drawn: `glyph_w` for a glyph, else its badge.
 fn indicator_width(p: &mut Painter, ind: &crate::panels::StripIndicator, glyph_w: f32) -> f32 {
     match &ind.badge {
-        Some(n) => strip_badge_rect(0.0, 0.0, p.text_width(n, &strip_badge_style()).ceil()).w,
+        Some(n) => strip_badge_rect(0.0, 0.0, p.text_width(n, &strip_badge_style(ind.color)).ceil()).w,
         None => glyph_w,
     }
 }
 
 /// An indicator in `slot`: its glyph at `size`, or its count as a badge.
-fn draw_indicator(p: &mut Painter, ind: &crate::panels::StripIndicator, slot: RectF, size: f32, accent: crate::config::Rgba) {
+fn draw_indicator(p: &mut Painter, ind: &crate::panels::StripIndicator, slot: RectF, size: f32) {
     match &ind.badge {
         Some(n) => {
-            let st = strip_badge_style();
+            let st = strip_badge_style(ind.color);
             let r = strip_badge_rect(slot.x, slot.y + slot.h / 2.0, p.text_width(n, &st).ceil());
-            p.round_rect(r, STRIP_BADGE_H / 2.0, accent);
+            p.round_rect(r, STRIP_BADGE_H / 2.0, ind.color);
             p.text(n, r, &st);
         }
         None => p.icon(ind.glyph, slot, size, ind.color),
@@ -318,37 +326,37 @@ fn draw_indicator(p: &mut Painter, ind: &crate::panels::StripIndicator, slot: Re
 
 /// The closed island with nothing going on: the time, the day (or what is
 /// left of a running timer), and a dot for unread notifications.
-fn draw_idle(p: &mut Painter, area: RectF, theme: &crate::config::Theme, dot: Option<crate::panels::StripIndicator>, countdown: Option<String>) {
+fn draw_idle(p: &mut Painter, area: RectF, theme: &crate::config::Theme, dot: Option<crate::panels::StripIndicator>, countdown: Option<String>, pad: f32) {
     let time = clock::clock_text().0;
     let soft_color = if countdown.is_some() { theme.accent } else { theme.subtext };
     let day = countdown.unwrap_or_else(clock::day_text);
     let bold = TextStyle { size: IDLE_TEXT, weight: 600, color: theme.text, ..TextStyle::default() };
     let soft = TextStyle { size: IDLE_TEXT, color: soft_color, ..TextStyle::default() };
     let mark = match &dot {
-        Some(d) => indicator_width(p, d, 12.0) + 2.0,
+        Some(d) => indicator_width(p, d, 12.0) + STRIP_BADGE_GAP,
         None => 0.0,
     };
     let width = |p: &mut Painter, s: &str, st: &TextStyle| p.text_width(s, st).ceil() + 1.0;
     let (tw, dw) = (width(p, &time, &bold), width(p, &day, &soft));
     // Longer words in some languages: smaller, then without the day (#47).
-    let (k, show_day) = idle_fit(area.w, tw, dw, mark);
+    let (k, show_day) = idle_fit_in(area.w, pad, tw, dw, mark);
     let (bold, soft) = (TextStyle { size: IDLE_TEXT * k, ..bold }, TextStyle { size: IDLE_TEXT * k, ..soft });
     let tw = width(p, &time, &bold);
     let (gap, dw) = if show_day { (IDLE_GAP * k, width(p, &day, &soft)) } else { (0.0, 0.0) };
-    let x = area.x + ((area.w - tw - gap - dw - mark) / 2.0).max(IDLE_PAD);
+    let x = area.x + ((area.w - tw - gap - dw - mark) / 2.0).max(pad);
     p.text(&time, RectF { x, y: area.y, w: tw, h: area.h }, &bold);
     if show_day {
         p.text(&day, RectF { x: x + tw + gap, y: area.y, w: dw, h: area.h }, &soft);
     }
     if let Some(d) = dot {
-        draw_indicator(p, &d, RectF { x: x + tw + gap + dw + 2.0, y: area.y, w: mark - 2.0, h: area.h }, 9.0, theme.accent);
+        draw_indicator(p, &d, RectF { x: x + tw + gap + dw + STRIP_BADGE_GAP, y: area.y, w: mark - STRIP_BADGE_GAP, h: area.h }, 9.0);
     }
 }
 
-/// How the closed clock fits in `w`: the text's scale, and whether the day
-/// still shows. `tw` and `dw` are the time's and day's widths at full size.
-fn idle_fit(w: f32, tw: f32, dw: f32, mark: f32) -> (f32, bool) {
-    let room = w - 2.0 * IDLE_PAD;
+/// How the closed clock fits in `w` with `pad` at each end: the text's scale,
+/// and whether the day still shows.
+fn idle_fit_in(w: f32, pad: f32, tw: f32, dw: f32, mark: f32) -> (f32, bool) {
+    let room = (w - 2.0 * pad).max(1.0);
     let all = tw + IDLE_GAP + dw + mark;
     if all <= room {
         return (1.0, true);
@@ -358,6 +366,13 @@ fn idle_fit(w: f32, tw: f32, dw: f32, mark: f32) -> (f32, bool) {
         return (k, true);
     }
     ((room / (tw + mark)).min(1.0), false)
+}
+
+/// How the closed clock fits in `w`: the text's scale, and whether the day
+/// still shows. `tw` and `dw` are the time's and day's widths at full size.
+#[cfg(test)]
+fn idle_fit(w: f32, tw: f32, dw: f32, mark: f32) -> (f32, bool) {
+    idle_fit_in(w, IDLE_PAD, tw, dw, mark)
 }
 
 fn make_panel(id: PanelId, tx: &EventSender) -> Box<dyn Panel> {
@@ -392,6 +407,14 @@ fn tab_on_open(popup: Option<&PopupKind>, ids: &[PanelId], active: usize) -> usi
 fn app_of_popup(popup: Option<&PopupKind>) -> Option<&str> {
     match popup {
         Some(PopupKind::Notification { aumid, .. }) if !aumid.is_empty() => Some(aumid),
+        _ => None,
+    }
+}
+
+/// The Windows notification id of `popup`, so clicking it also marks it read.
+fn notif_id_of_popup(popup: Option<&PopupKind>) -> Option<u32> {
+    match popup {
+        Some(PopupKind::Notification { id, .. }) => Some(*id),
         _ => None,
     }
 }
@@ -1052,7 +1075,7 @@ impl App {
                 }
                 SizeClass::Idle => {
                     let dot = panels.iter().find_map(|p| p.strip_indicator());
-                    draw_idle(p, full, &theme, dot, panels.iter().find_map(|p| p.countdown()));
+                    draw_idle(p, full, &theme, dot, panels.iter().find_map(|p| p.countdown()), IDLE_PAD);
                 }
                 SizeClass::Level | SizeClass::Popup if popup_kind.is_some() => {
                     if let Some(k) = &popup_kind {
@@ -1066,13 +1089,30 @@ impl App {
                             Some(bmp) => p.image(bmp, r, 7.0),
                             None => p.icon('\u{E8D6}', r, 13.0, l.color),
                         }
+                        let dot = panels.iter().find_map(|p| p.strip_indicator());
                         match live_middle(size, clock_on) {
-                            LiveMiddle::Title => draw_live_title(p, live_title_area(full), l, &theme),
-                            LiveMiddle::Clock => {
-                                let dot = panels.iter().find_map(|p| p.strip_indicator());
-                                draw_idle(p, live_title_area(full), &theme, dot, panels.iter().find_map(|p| p.countdown()));
+                            LiveMiddle::Title => {
+                                let mid = live_title_area(full);
+                                if let Some(d) = dot {
+                                    let bw = indicator_width(p, &d, 12.0);
+                                    let title_r = RectF { w: (mid.w - bw - STRIP_BADGE_GAP).max(0.0), ..mid };
+                                    draw_live_title(p, title_r, l, &theme);
+                                    draw_indicator(p, &d, RectF { x: title_r.x + title_r.w + STRIP_BADGE_GAP, y: mid.y, w: bw, h: mid.h }, 9.0);
+                                } else {
+                                    draw_live_title(p, mid, l, &theme);
+                                }
                             }
-                            LiveMiddle::Empty => {}
+                            LiveMiddle::Clock => {
+                                // `live_title_area` already includes `GAP` margins on both sides.
+                                draw_idle(p, live_title_area(full), &theme, dot, panels.iter().find_map(|p| p.countdown()), 0.0);
+                            }
+                            LiveMiddle::Empty => {
+                                if let Some(d) = dot {
+                                    let mid = live_title_area(full);
+                                    let bw = indicator_width(p, &d, 12.0);
+                                    draw_indicator(p, &d, RectF { x: mid.x + (mid.w - bw) / 2.0, y: mid.y, w: bw, h: mid.h }, 9.0);
+                                }
+                            }
                         }
                     }
                 }
@@ -1083,7 +1123,7 @@ impl App {
                     let widths: Vec<f32> = indicators.iter().map(|i| indicator_width(p, i, 16.0).max(16.0)).collect();
                     let mut x = full.x + full.w - 14.0 - widths.iter().sum::<f32>();
                     for (ind, w) in indicators.iter().zip(widths) {
-                        draw_indicator(p, ind, RectF { x, y: 0.0, w, h: full.h }, 11.0, theme.accent);
+                        draw_indicator(p, ind, RectF { x, y: 0.0, w, h: full.h }, 11.0);
                         x += w;
                     }
                 }
@@ -2270,9 +2310,19 @@ impl App {
                 Some(LRESULT(1))
             }
             WM_LBUTTONUP if self.size.is_popup() => {
-                if let Some(id) = app_of_popup(self.popups.current(Self::now_ms())).map(str::to_owned) {
+                let current = self.popups.current(Self::now_ms()).cloned();
+                if let Some(id) = app_of_popup(current.as_ref()).map(str::to_owned) {
                     // Checked and opened as a shell item, never as a command line.
                     crate::taskbar::pins::launch_app(&id);
+                    if let Some(notif_id) = notif_id_of_popup(current.as_ref()) {
+                        let act = Action::Notif(crate::notifications::panel::NotifAction::Dismiss(notif_id));
+                        let mut ctx = Ctx { hwnd: self.hwnd(), tx: &self.tx, dev: &self.dev, cfg: &self.cfg.current };
+                        for p in &mut self.panels {
+                            if p.on_action(&act, &mut ctx) {
+                                break;
+                            }
+                        }
+                    }
                     self.waiting.extend(self.popups.clear());
                     unsafe {
                         let _ = KillTimer(Some(self.hwnd()), TIMER_POPUP);
@@ -2629,7 +2679,7 @@ mod tests {
     }
 
     fn notice(aumid: &str) -> PopupKind {
-        PopupKind::Notification { app: "App".into(), title: "Hi".into(), aumid: aumid.into() }
+        PopupKind::Notification { id: 42, app: "App".into(), title: "Hi".into(), aumid: aumid.into() }
     }
 
     #[test]
@@ -2737,6 +2787,6 @@ mod tests {
     #[ignore = "a picture for the README"]
     fn picture_closed() {
         let theme = crate::config::Theme::default();
-        crate::ui::painter::shot::clear("closed", 160, 30, |p| draw_idle(p, RectF { x: 0.0, y: 0.0, w: 160.0, h: 30.0 }, &theme, None, None));
+        crate::ui::painter::shot::clear("closed", 160, 30, |p| draw_idle(p, RectF { x: 0.0, y: 0.0, w: 160.0, h: 30.0 }, &theme, None, None, IDLE_PAD));
     }
 }
